@@ -11,8 +11,21 @@ import AppBlockerCore
 final class DeviceActivityScheduler {
     static let shared = DeviceActivityScheduler()
 
-    func reschedule(windows: [ScheduleWindow], center: DeviceActivityCenter) throws {
-        let previous = center.activities
+    func reschedule(
+        windows: [ScheduleWindow],
+        center: DeviceActivityCenter,
+        preservingFocusActivities: Bool = false
+    ) throws {
+        let focusNames: Set<String> = [
+            AppConstants.focusSessionActivityName,
+            AppConstants.focusBreakActivityName,
+        ]
+        let previous = center.activities.filter { activity in
+            if preservingFocusActivities, focusNames.contains(activity.rawValue) {
+                return false
+            }
+            return true
+        }
         if !previous.isEmpty {
             center.stopMonitoring(previous)
         }

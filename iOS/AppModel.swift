@@ -16,9 +16,21 @@ final class AppModel {
     var draftWebsite = ""
     var websiteValidationMessage: String?
 
+    // Focus session composer state
+    var sessionPresetMinutes: Int? = 25
+    var sessionCustomMinutes: Int = 25
+    var sessionStrictness: FocusStrictness = .flexible
+    var sessionMaxBreaks: Int = 2
+    var sessionBreakMinutes: Int = 5
+    var activeFocusSession: FocusSessionSnapshot?
+    var sessionClock: Date = .now
+    var sessionErrorMessage: String?
+
     private let center = AuthorizationCenter.shared
     private let activityCenter = DeviceActivityCenter()
     private let store = ManagedSettingsStore()
+    private let focus = FocusSessionController.shared
+    @ObservationIgnored private var sessionTickTask: Task<Void, Never>?
 
     init() {
         let fileStore: any BlocklistStoring
@@ -36,6 +48,17 @@ final class AppModel {
         syncExternalTargets()
     }
 
+    var hasBlockTargets: Bool {
+        !selection.applicationTokens.isEmpty
+            || !selection.categoryTokens.isEmpty
+            || !selection.webDomainTokens.isEmpty
+            || viewModel.blocklist.hasSelectedWebsites
+    }
+
+    var isFocusSessionActive: Bool {
+        activeFocusSession?.isActive == true
+    }
+
     var pickerWebsiteSummary: String? {
         let count = selection.webDomainTokens.count
         guard count > 0 else { return nil }
@@ -45,7 +68,110 @@ final class AppModel {
     func bootstrap() async {
         await refreshAuthorization()
         viewModel.start()
+        refreshFocusSession()
         applyEnforcement()
+        startSessionTicker()
+    }
+
+    func refreshFocusSession() {
+        activeFocusSession = focus.refresh()
+        sessionClock = .now
+        if activeFocusSession == nil {
+            // Session may have just finished — re-apply schedule shields.
+        }
+    }
+
+    func startFocusSession() {
+        sessionErrorMessage = nil
+        let minutes = sessionPresetMinutes ?? sessionCustomMinutes
+        let config = FocusSessionConfig(
+            plannedDurationSeconds: max(1, minutes) * 60,
+            strictness: sessionStrictness,
+            maxBreaks: sessionMaxBreaks,
+            breakDurationSeconds: sessionBreakMinutes * 60,
+            useAllBlocklistTargets: true
+        )
+        do {
+            try focus.start(
+                config: config,
+                selection: selection,
+                typedWebsites: viewModel.blocklist.websites
+            )
+            refreshFocusSession()
+            applyEnforcement()
+        } catch {
+            sessionErrorMessage = "Couldn’t start the session. Try again."
+        }
+    }
+
+    func takeFocusBreak() {
+        do {
+            try focus.takeBreak(
+                selection: selection,
+                typedWebsites: viewModel.blocklist.websites
+            )
+            refreshFocusSession()
+            applyEnforcement()
+        } catch {
+            sessionErrorMessage = "No breaks left for this session."
+        }
+    }
+
+    func endFocusFlexible() {
+        do {
+            try focus.endFlexible(
+                selection: selection,
+                typedWebsites: viewModel.blocklist.websites
+            )
+            refreshFocusSession()
+            applyEnforcement()
+        } catch {
+            sessionErrorMessage = "Couldn’t end the session."
+        }
+    }
+
+    func beginDeliberateEnd() {
+        try? focus.beginDeliberateWait()
+        refreshFocusSession()
+    }
+
+    func cancelDeliberateEnd() {
+        try? focus.cancelDeliberateWait()
+        refreshFocusSession()
+    }
+
+    func confirmDeliberateEnd(phrase: String) {
+        do {
+            try focus.confirmDeliberate(
+                phrase: phrase,
+                selection: selection,
+                typedWebsites: viewModel.blocklist.websites
+            )
+            refreshFocusSession()
+            applyEnforcement()
+        } catch FocusSessionError.confirmationPhraseMismatch {
+            sessionErrorMessage = "Phrase didn’t match. Type “end focus”."
+        } catch FocusSessionError.earlyEndWaitIncomplete {
+            sessionErrorMessage = "Wait for the countdown to finish."
+        } catch {
+            sessionErrorMessage = "Couldn’t end the session yet."
+        }
+    }
+
+    private func startSessionTicker() {
+        sessionTickTask?.cancel()
+        sessionTickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                self.sessionClock = .now
+                let before = self.activeFocusSession?.phase
+                self.refreshFocusSession()
+                if before != self.activeFocusSession?.phase {
+                    self.applyEnforcement()
+                }
+            }
+        }
     }
 
     func refreshAuthorization() async {
@@ -135,29 +261,37 @@ final class AppModel {
     /// so enforcement continues while the main app is closed.
     func applyEnforcement() {
         syncExternalTargets()
-        let blockedNow = viewModel.isBlockedNow()
-        let applicationTokens = selection.applicationTokens
-        let categoryTokens = selection.categoryTokens
-        let webDomainTokens = selection.webDomainTokens
+        refreshFocusSession()
         let typedWebsites = viewModel.blocklist.websites
 
-        if blockedNow, viewModel.authorizationOK {
-            applyAppShields(
-                applicationTokens: applicationTokens,
-                categoryTokens: categoryTokens
-            )
-            applyWebShields(
-                webDomainTokens: webDomainTokens,
-                typedWebsites: typedWebsites
-            )
+        // Focus session wins over recurring schedules while active.
+        if let session = activeFocusSession, session.isActive {
+            focus.syncShields(selection: selection, typedWebsites: typedWebsites)
         } else {
-            clearShields()
+            let blockedNow = viewModel.isBlockedNow()
+            let applicationTokens = selection.applicationTokens
+            let categoryTokens = selection.categoryTokens
+            let webDomainTokens = selection.webDomainTokens
+
+            if blockedNow, viewModel.authorizationOK {
+                applyAppShields(
+                    applicationTokens: applicationTokens,
+                    categoryTokens: categoryTokens
+                )
+                applyWebShields(
+                    webDomainTokens: webDomainTokens,
+                    typedWebsites: typedWebsites
+                )
+            } else {
+                clearShields()
+            }
         }
 
         do {
             try DeviceActivityScheduler.shared.reschedule(
                 windows: viewModel.blocklist.schedules,
-                center: activityCenter
+                center: activityCenter,
+                preservingFocusActivities: true
             )
         } catch {
             // DeviceActivity schedule registration failed; immediate shields still apply.

@@ -23,9 +23,26 @@ public enum BlockPage: Sendable {
     }
 
     /// Build a `data:text/html` URL describing the blocked site and when access returns.
-    public static func dataURL(blockedHost: String, untilText: String) -> String {
+    public static func dataURL(
+        blockedHost: String,
+        untilText: String,
+        calmLine: String? = nil,
+        showTakeBreak: Bool = false
+    ) -> String {
         let host = htmlEscape(blockedHost)
         let until = htmlEscape(untilText)
+        let calm = htmlEscape(calmLine ?? "Distraction can wait.")
+        let breakButton: String
+        if showTakeBreak {
+            let href = "\(AppConstants.urlScheme)://\(AppConstants.takeBreakURLHost)"
+            breakButton = """
+              <p style="margin-top:1.25rem">
+                <a class="break" href="\(href)">Take a break</a>
+              </p>
+            """
+        } else {
+            breakButton = ""
+        }
         let html = """
         <!DOCTYPE html>
         <html lang="en">
@@ -58,6 +75,7 @@ public enum BlockPage: Sendable {
                 background: rgba(255,255,255,0.72);
                 border-color: rgba(0,0,0,0.08);
               }
+              .break { background: #14161a; color: #f5f6f7; }
             }
             @media (prefers-reduced-motion: reduce) {
               .ring { animation: none; }
@@ -107,6 +125,12 @@ public enum BlockPage: Sendable {
             p { margin: 0.45rem 0; line-height: 1.5; opacity: 0.82; font-size: 0.98rem; }
             .host { font-weight: 650; opacity: 1; font-size: 1.05rem; }
             .until strong { color: #f5b942; font-weight: 650; }
+            .calm { font-style: italic; opacity: 0.7; }
+            .break {
+              display: inline-block; text-decoration: none;
+              padding: 0.65rem 1.2rem; border-radius: 999px;
+              background: #73DBC0; color: #07080A; font-weight: 650;
+            }
             .meta { font-size: 0.78rem; opacity: 0.4; margin-top: 1.4rem; }
           </style>
         </head>
@@ -120,8 +144,10 @@ public enum BlockPage: Sendable {
               <div class="badge">Blocked</div>
               <h1>This site is blocked</h1>
               <p class="host">\(host)</p>
-              <p class="until">Access returns at <strong>\(until)</strong>.</p>
+              <p class="until"><strong>\(until)</strong> left in this block.</p>
+              <p class="calm">\(calm)</p>
               <p>Other tabs stay open. AppBlocker did not quit your browser.</p>
+              \(breakButton)
               <p class="meta">\(marker)</p>
             </div>
           </main>

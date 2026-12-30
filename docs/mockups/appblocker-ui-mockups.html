@@ -29,6 +29,14 @@
   .blocked .orb { border-color:var(--amber); box-shadow:0 0 40px rgba(245,185,66,.4); }
   .orb::after { content:""; width:64px; height:64px; border-radius:999px; background:radial-gradient(circle, rgba(115,219,192,.35), transparent 70%); }
   .blocked .orb::after { background:radial-gradient(circle, rgba(245,185,66,.35), transparent 70%); }
+  .orb.session { width:160px; height:160px; border-width:8px; border-color: rgba(245,185,66,.35); box-shadow:0 0 48px rgba(245,185,66,.35); }
+  .orb.session .time { font-variant-numeric: tabular-nums; font-weight:650; font-size:1.35rem; z-index:1; }
+  .ring-progress {
+    position:absolute; inset:-6px; border-radius:999px;
+    background: conic-gradient(var(--amber) 0 42%, rgba(245,185,66,.15) 42% 100%);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  }
   .badge { display:inline-block; font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; padding:5px 10px; border-radius:999px; color:var(--accent); background:rgba(115,219,192,.14); border:1px solid rgba(115,219,192,.35); }
   .blocked .badge { color:var(--amber); background:rgba(245,185,66,.14); border-color:rgba(245,185,66,.35); }
   .hero { text-align:center; }
@@ -43,40 +51,73 @@
   .nav div { padding:8px 10px; border-radius:10px; margin-bottom:4px; color:var(--muted); }
   .nav .on { background:rgba(115,219,192,.16); color:var(--accent); }
   .detail { flex:1; }
+  .presets { display:flex; gap:8px; margin:12px 0; }
+  .presets span { flex:1; text-align:center; padding:10px 0; border-radius:999px; background:rgba(255,255,255,.06); font-weight:650; font-variant-numeric:tabular-nums; }
+  .presets .on { background:var(--accent); color:#07080A; }
+  .cta { display:block; text-align:center; margin-top:14px; padding:12px; border-radius:14px; background:var(--accent); color:#07080A; font-weight:700; }
+  .seg { display:flex; gap:4px; margin:10px 0; background:rgba(255,255,255,.05); padding:4px; border-radius:12px; }
+  .seg span { flex:1; text-align:center; padding:8px 4px; border-radius:10px; font-size:.78rem; color:var(--muted); }
+  .seg .on { background:rgba(255,255,255,.1); color:var(--fg); }
+  .menubar { display:inline-flex; align-items:center; gap:6px; background:#1a1b1e; border:1px solid #333; border-radius:8px; padding:6px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
+  .menubar .glyph { width:12px; height:12px; border-radius:999px; border:1.5px solid var(--amber); }
 </style>
 </head>
 <body>
-  <h1>AppBlocker — UI mockups (Opal-inspired feel, original identity)</h1>
-  <p class="sub">Dark-first calm surfaces, soft mint accent, amber blocking glow, focal status orb, soft glass cards. Not an Opal clone — no gem, logo, or brand copy.</p>
+  <h1>AppBlocker — UI mockups</h1>
+  <p class="sub">Original AppBlocker identity: dark-first calm surfaces, soft mint accent, amber blocking glow, focal status orb. Focus session screens are Phase 1 — not a clone of any third-party focus app.</p>
   <div class="grid">
     <div>
-      <p class="label">iPhone — Open</p>
+      <p class="label">iPhone — Start focus</p>
       <div class="frame"><div class="screen">
         <div class="hero">
           <div class="orb"></div>
           <span class="badge">Open</span>
           <h2>Next block today at 10:00</h2>
-          <p>Blocking only runs during a schedule.</p>
+          <p>Or start a focus session now.</p>
         </div>
-        <div class="card"><h3>Apps</h3><p>3 apps selected · Changes apply immediately.</p></div>
-        <div class="card"><h3>Websites</h3><p>linkedin.com · reddit.com</p></div>
+        <div class="card">
+          <h3>Focus session</h3>
+          <div class="presets"><span class="on">25m</span><span>50m</span><span>90m</span></div>
+          <div class="seg"><span class="on">Flexible</span><span>Deliberate</span><span>Locked</span></div>
+          <p>Breaks: 2 · 5 min each · Uses your current apps &amp; sites.</p>
+          <div class="cta">Start focus</div>
+        </div>
       </div></div>
     </div>
     <div>
-      <p class="label">iPhone — Blocking</p>
+      <p class="label">iPhone — Active session</p>
       <div class="frame"><div class="screen blocked">
         <div class="hero">
-          <div class="orb"></div>
-          <span class="badge">Blocked</span>
-          <h2>Blocked until 12:00</h2>
-          <p>Distractions stay unavailable until this window ends.</p>
+          <div class="orb session">
+            <div class="ring-progress"></div>
+            <span class="time">24:12</span>
+          </div>
+          <span class="badge">Focusing</span>
+          <h2 style="font-size:1.25rem">Stay with what matters.</h2>
+          <p>Flexible · 0/2 breaks used</p>
         </div>
-        <div class="card"><h3>Schedules</h3><p>Morning focus · Weekdays · 10:00–12:00</p></div>
+        <div class="card">
+          <div class="cta" style="background:rgba(255,255,255,.1);color:var(--fg);margin-top:0">Take a break</div>
+          <div class="cta" style="background:transparent;border:1px solid var(--border);color:var(--fg);margin-top:10px">End session</div>
+        </div>
       </div></div>
     </div>
     <div>
-      <p class="label">Mac Settings — Home</p>
-      <div class="frame"><div class="screen mac">
+      <p class="label">iPhone — Shield</p>
+      <div class="frame"><div class="screen blocked" style="display:grid;place-items:center;min-height:480px">
+        <div class="hero" style="max-width:16rem">
+          <div class="orb" style="width:88px;height:88px"></div>
+          <span class="badge">Blocked</span>
+          <h2 style="font-size:1.35rem">24:12 left in focus</h2>
+          <p>Stay with what matters.</p>
+          <div class="cta" style="margin-top:18px">Take a break</div>
+        </div>
+      </div></div>
+    </div>
+    <div>
+      <p class="label">Mac menu bar + Home</p>
+      <div class="frame"><div class="screen mac blocked">
+        <div style="margin-bottom:14px"><div class="menubar"><span class="glyph"></span><span>00:24:12</span></div></div>
         <div class="sidebar">
           <div class="nav">
             <div class="on">Home</div>
@@ -85,10 +126,12 @@
             <div>Schedules</div>
           </div>
           <div class="detail hero">
-            <div class="orb" style="width:88px;height:88px"></div>
-            <span class="badge">Open</span>
-            <h2 style="font-size:1.25rem">Add a schedule to start blocking</h2>
-            <p>Targets are ready. Nothing enforces yet.</p>
+            <div class="orb session" style="width:110px;height:110px;margin:0 auto 12px">
+              <div class="ring-progress"></div>
+              <span class="time" style="font-size:1rem">24:12</span>
+            </div>
+            <span class="badge">Focusing</span>
+            <p style="margin-top:8px">Deliberate · 1/2 breaks used</p>
           </div>
         </div>
       </div></div>
@@ -101,7 +144,9 @@
           <span class="badge">Blocked</span>
           <h2 style="font-size:1.35rem">This site is blocked</h2>
           <p class="host" style="color:var(--fg);font-weight:650;margin:8px 0">linkedin.com</p>
-          <p>Access returns at <strong style="color:var(--amber)">12:00</strong>.</p>
+          <p><strong style="color:var(--amber)">24:12</strong> left in this block.</p>
+          <p style="font-style:italic;margin-top:8px">Distraction can wait.</p>
+          <div class="cta" style="margin-top:14px">Take a break</div>
         </div>
       </div></div>
     </div>

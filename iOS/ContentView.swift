@@ -1,12 +1,16 @@
 import SwiftUI
 import FamilyControls
+import UIKit
 import AppBlockerCore
 
 struct ContentView: View {
     @Bindable var model: AppModel
 
     private var mood: DSAtmosphereMood {
-        .from(
+        if model.isFocusSessionActive {
+            return model.activeFocusSession?.phase == .onBreak ? .idle : .blocking
+        }
+        return .from(
             isBlocked: model.viewModel.isBlockedNow(),
             isProtectionOff: !model.viewModel.authorizationOK
         )
@@ -17,12 +21,45 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.x8) {
                     StatusHeaderView(
-                        text: model.viewModel.statusHeader,
+                        text: model.isFocusSessionActive
+                            ? focusStatusText
+                            : model.viewModel.statusHeader,
                         isProtectionOff: !model.viewModel.authorizationOK,
-                        isBlocked: model.viewModel.isBlockedNow(),
+                        isBlocked: model.isFocusSessionActive
+                            ? model.activeFocusSession?.shieldsShouldApply == true
+                            : model.viewModel.isBlockedNow(),
                         onRestoreProtection: { model.restoreProtection() }
                     )
                     .padding(.top, DS.Space.x2)
+
+                    if let session = model.activeFocusSession, session.isActive {
+                        FocusSessionActiveView(
+                            session: session,
+                            now: model.sessionClock,
+                            onTakeBreak: { model.takeFocusBreak() },
+                            onEndFlexible: { model.endFocusFlexible() },
+                            onBeginDeliberateWait: { model.beginDeliberateEnd() },
+                            onCancelDeliberateWait: { model.cancelDeliberateEnd() },
+                            onConfirmDeliberate: { model.confirmDeliberateEnd(phrase: $0) }
+                        )
+                    } else {
+                        FocusSessionStartCard(
+                            selectedPresetMinutes: $model.sessionPresetMinutes,
+                            customMinutes: $model.sessionCustomMinutes,
+                            strictness: $model.sessionStrictness,
+                            maxBreaks: $model.sessionMaxBreaks,
+                            breakMinutes: $model.sessionBreakMinutes,
+                            canStart: model.hasBlockTargets && model.viewModel.authorizationOK,
+                            onStart: { model.startFocusSession() }
+                        )
+                    }
+
+                    if let message = model.sessionErrorMessage {
+                        Text(message)
+                            .font(DS.Typography.caption)
+                            .foregroundStyle(DSAdaptive.destructive)
+                            .accessibilityLabel(message)
+                    }
 
                     appsSection
                     WebsiteListView(
@@ -85,8 +122,22 @@ struct ContentView: View {
                 )
                 .presentationDetents([.medium, .large])
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                model.refreshFocusSession()
+                model.applyEnforcement()
+            }
         }
         .dsScreen(mood: mood)
+    }
+
+    private var focusStatusText: String {
+        guard let session = model.activeFocusSession else {
+            return model.viewModel.statusHeader
+        }
+        if session.phase == .onBreak {
+            return "Break · \(session.countdownLabel(now: model.sessionClock))"
+        }
+        return "Focus · \(session.countdownLabel(now: model.sessionClock))"
     }
 
     private var appsSection: some View {
@@ -118,8 +169,8 @@ struct ContentView: View {
                             : "Choose apps or websites to block",
                         message: model.viewModel.blocklist.hasSelectedWebsites
                             || !model.selection.webDomainTokens.isEmpty
-                            ? "Websites are listed below. Blocking only runs during a schedule."
-                            : "Pick apps with the system Screen Time picker, or add websites below. Blocking only runs during a schedule.",
+                            ? "Websites are listed below. Blocking runs during schedules or a focus session."
+                            : "Pick apps with the system Screen Time picker, or add websites below. Blocking runs during schedules or a focus session.",
                         systemImage: "app.badge"
                     )
                 } else {
@@ -127,7 +178,7 @@ struct ContentView: View {
                         Label(selectionSummary, systemImage: "checkmark.shield.fill")
                             .font(DS.Typography.body)
                             .foregroundStyle(DSAdaptive.foreground)
-                        Text("Changes apply immediately.")
+                        Text("Used by schedules and focus sessions.")
                             .font(DS.Typography.caption)
                             .foregroundStyle(DSAdaptive.mutedForeground)
                     }

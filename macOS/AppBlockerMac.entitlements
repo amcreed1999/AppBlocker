@@ -10,5 +10,10 @@
 	     com.apple.security.automation.apple-events = true. -->
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
+	<!-- App Group for focus-session persistence (same ID as iOS; per-device only). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.amcreed.appblocker</string>
+	</array>
 </dict>
 </plist>

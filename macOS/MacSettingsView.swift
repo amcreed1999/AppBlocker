@@ -35,7 +35,10 @@ struct MacSettingsView: View {
     @State private var appSearch = ""
 
     private var mood: DSAtmosphereMood {
-        .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
+        if model.isFocusSessionActive {
+            return model.activeFocusSession?.phase == .onBreak ? .idle : .blocking
+        }
+        return .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
     }
 
     var body: some View {
@@ -129,10 +132,40 @@ struct MacSettingsView: View {
         ScrollView {
             VStack(spacing: DS.Space.x8) {
                 StatusHeaderView(
-                    text: model.viewModel.statusHeader,
+                    text: model.isFocusSessionActive
+                        ? focusStatusText
+                        : model.viewModel.statusHeader,
                     isProtectionOff: false,
-                    isBlocked: model.viewModel.isBlockedNow()
+                    isBlocked: model.isBlockedNowIncludingSession
                 )
+
+                if let session = model.activeFocusSession, session.isActive {
+                    FocusSessionActiveView(
+                        session: session,
+                        now: model.sessionClock,
+                        onTakeBreak: { model.takeFocusBreak() },
+                        onEndFlexible: { model.endFocusFlexible() },
+                        onBeginDeliberateWait: { model.beginDeliberateEnd() },
+                        onCancelDeliberateWait: { model.cancelDeliberateEnd() },
+                        onConfirmDeliberate: { model.confirmDeliberateEnd(phrase: $0) }
+                    )
+                } else {
+                    FocusSessionStartCard(
+                        selectedPresetMinutes: $model.sessionPresetMinutes,
+                        customMinutes: $model.sessionCustomMinutes,
+                        strictness: $model.sessionStrictness,
+                        maxBreaks: $model.sessionMaxBreaks,
+                        breakMinutes: $model.sessionBreakMinutes,
+                        canStart: model.hasBlockTargets,
+                        onStart: { model.startFocusSession() }
+                    )
+                }
+
+                if let message = model.sessionErrorMessage {
+                    Text(message)
+                        .font(DS.Typography.caption)
+                        .foregroundStyle(DSAdaptive.destructive)
+                }
 
                 if !model.deniedBrowserNames.isEmpty {
                     automationDeniedCard
@@ -148,6 +181,16 @@ struct MacSettingsView: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private var focusStatusText: String {
+        guard let session = model.activeFocusSession else {
+            return model.viewModel.statusHeader
+        }
+        if session.phase == .onBreak {
+            return "Break · \(session.countdownLabel(now: model.sessionClock))"
+        }
+        return "Focus · \(session.countdownLabel(now: model.sessionClock))"
     }
 
     private func quickLink(_ target: MacSettingsSection, count: Int, noun: String) -> some View {
@@ -264,15 +307,20 @@ struct MenuBarPopoverView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var mood: DSAtmosphereMood {
-        .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
+        if model.isFocusSessionActive {
+            return model.activeFocusSession?.phase == .onBreak ? .idle : .blocking
+        }
+        return .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
     }
 
     var body: some View {
         VStack(spacing: DS.Space.x4) {
             StatusHeaderView(
-                text: model.viewModel.statusHeader,
+                text: model.isFocusSessionActive
+                    ? (model.menuBarCountdownText.map { "Focus · \($0)" } ?? model.viewModel.statusHeader)
+                    : model.viewModel.statusHeader,
                 isProtectionOff: false,
-                isBlocked: model.viewModel.isBlockedNow(),
+                isBlocked: model.isBlockedNowIncludingSession,
                 compact: true,
                 animatesOrb: false
             )
@@ -293,6 +341,32 @@ struct MenuBarPopoverView: View {
                 .accessibilityHidden(model.deniedBrowserNames.isEmpty)
 
             VStack(spacing: DS.Space.x2) {
+                if !model.isFocusSessionActive {
+                    Button {
+                        model.startQuickSession(minutes: 25)
+                    } label: {
+                        Label("Start 25‑min focus", systemImage: "timer")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, DS.Space.x3)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(DSAdaptive.accent)
+                    .disabled(!model.hasBlockTargets)
+                    .accessibilityHint("Starts a flexible 25-minute focus session")
+                } else if model.activeFocusSession.map({
+                    FocusSessionEngine().canStartBreak($0, now: model.sessionClock)
+                }) == true {
+                    Button {
+                        model.takeFocusBreak()
+                    } label: {
+                        Label("Take a break", systemImage: "cup.and.saucer")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, DS.Space.x3)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(DSAdaptive.accent)
+                }
+
                 Button {
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
@@ -304,11 +378,11 @@ struct MenuBarPopoverView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, DS.Space.x3)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DSAdaptive.accent)
+                .buttonStyle(.bordered)
 
                 Button {
                     model.viewModel.refreshStatus()
+                    model.refreshFocusSession()
                     model.recheckForeground()
                 } label: {
                     Label("Recheck active app", systemImage: "arrow.clockwise")

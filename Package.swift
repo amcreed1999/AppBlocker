@@ -29,6 +29,8 @@ let package = Package(
                 "iOS",
                 "macOS",
                 "DeviceActivityMonitorExtension",
+                "ShieldConfigurationExtension",
+                "ShieldActionExtension",
                 "Tests",
                 ".github",
                 ".gitignore",
