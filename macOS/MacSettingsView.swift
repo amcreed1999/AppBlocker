@@ -1,0 +1,142 @@
+import SwiftUI
+import AppKit
+import AppBlockerCore
+
+struct MacSettingsView: View {
+    @Bindable var model: MacAppModel
+    @State private var appSearch = ""
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.x5) {
+                Text("AppBlocker")
+                    .font(DS.Typography.largeTitle)
+
+                StatusHeaderView(
+                    text: model.viewModel.statusHeader,
+                    isProtectionOff: false,
+                    isBlocked: model.viewModel.isBlockedNow()
+                )
+
+                appsSection
+                ScheduleListView(
+                    schedules: model.viewModel.blocklist.schedules,
+                    onToggle: { id, enabled in
+                        model.setScheduleEnabled(id: id, enabled: enabled)
+                    },
+                    onEdit: { window in
+                        model.editingSchedule = window
+                        model.isEditorPresented = true
+                    },
+                    onDelete: { id in
+                        model.deleteSchedule(id: id)
+                    },
+                    onAdd: {
+                        model.editingSchedule = nil
+                        model.isEditorPresented = true
+                    }
+                )
+            }
+            .padding(DS.Space.x5)
+        }
+        .sheet(isPresented: $model.isEditorPresented) {
+            ScheduleEditorView(
+                window: model.editingSchedule,
+                onSave: { model.saveSchedule($0) },
+                onCancel: {
+                    model.isEditorPresented = false
+                    model.editingSchedule = nil
+                }
+            )
+            .frame(width: 420, height: 520)
+        }
+        .onAppear {
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.attach(model: model)
+            }
+        }
+    }
+
+    private var filteredApps: [MacAppInfo] {
+        let selectedIDs = Set(model.viewModel.blocklist.appTokens.compactMap {
+            String(data: $0, encoding: .utf8)
+        })
+        let base = model.availableApps
+        if appSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Show selected apps first, then a short browse list.
+            let selected = base.filter { selectedIDs.contains($0.bundleID) }
+            let rest = base.filter { !selectedIDs.contains($0.bundleID) }.prefix(40)
+            return selected + rest
+        }
+        return base.filter {
+            $0.name.localizedCaseInsensitiveContains(appSearch)
+                || $0.bundleID.localizedCaseInsensitiveContains(appSearch)
+        }
+    }
+
+    private var appsSection: some View {
+        VStack(alignment: .leading, spacing: DS.Space.x3) {
+            Text("Blocked apps")
+                .font(DS.Typography.headline)
+
+            DSInput("Search applications", text: $appSearch)
+
+            if model.viewModel.blocklist.appTokens.isEmpty {
+                DSEmptyState(
+                    title: "Choose apps to block",
+                    message: "Schedules stay saved. Select apps installed on this Mac.",
+                    systemImage: "app.badge"
+                )
+            }
+
+            DSCard {
+                VStack(alignment: .leading, spacing: DS.Space.x2) {
+                    ForEach(filteredApps) { app in
+                        Toggle(isOn: Binding(
+                            get: { model.isSelected(app) },
+                            set: { _ in model.toggleApp(app) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.name)
+                                    .font(DS.Typography.body)
+                                Text(app.bundleID)
+                                    .font(DS.Typography.caption)
+                                    .foregroundStyle(DSAdaptive.mutedForeground)
+                            }
+                        }
+                        .tint(DSAdaptive.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct MenuBarContent: View {
+    @Bindable var model: MacAppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(model.viewModel.statusHeader) {}
+            .disabled(true)
+        Divider()
+        Button("Settings…") {
+            openWindow(id: "settings")
+            NSApp.activate(ignoringOtherApps: true)
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.attach(model: model)
+            }
+        }
+        Button("Recheck active app") {
+            model.viewModel.refreshStatus()
+            model.recheckForeground()
+        }
+        Divider()
+        Button("Quit AppBlocker…") {
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.confirmQuit()
+            }
+        }
+    }
+}
