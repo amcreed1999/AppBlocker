@@ -72,6 +72,7 @@ let project = Project(
                 base: [
                     "SWIFT_VERSION": "6.0",
                     "TARGETED_DEVICE_FAMILY": "1,2",
+                    "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
                     "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
                 ]
             )
@@ -127,6 +128,7 @@ let project = Project(
             settings: .settings(
                 base: [
                     "SWIFT_VERSION": "6.0",
+                    "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
                     "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
                     "PRODUCT_NAME": "AppBlocker",
                 ]

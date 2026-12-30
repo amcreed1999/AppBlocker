@@ -76,24 +76,29 @@ public struct DSAtmosphereBackground: View {
 public struct DSStatusOrb: View {
     public var mood: DSAtmosphereMood
     public var size: CGFloat
+    /// Soft pulse. Disable in MenuBarExtra / popovers so layout never jitters.
+    public var animates: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var pulse = false
 
-    public init(mood: DSAtmosphereMood, size: CGFloat = 148) {
+    public init(mood: DSAtmosphereMood, size: CGFloat = 148, animates: Bool = true) {
         self.mood = mood
         self.size = size
+        self.animates = animates
     }
 
     public var body: some View {
+        // Fixed outer frame so blur/scale never change the view's layout size.
+        let canvas = size * 1.55
         ZStack {
             if !reduceTransparency {
                 Circle()
                     .fill(mood.orbTint.opacity(0.22))
-                    .frame(width: size * 1.45, height: size * 1.45)
-                    .blur(radius: size * 0.22)
-                    .scaleEffect(pulse && !reduceMotion ? 1.06 : 1.0)
+                    .frame(width: size * 1.35, height: size * 1.35)
+                    .blur(radius: size * 0.18)
+                    .scaleEffect(shouldPulse ? 1.05 : 1.0)
             }
 
             Circle()
@@ -131,28 +136,41 @@ public struct DSStatusOrb: View {
                 .foregroundStyle(mood.orbTint)
                 .symbolRenderingMode(.hierarchical)
         }
+        .frame(width: canvas, height: canvas)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(mood.accessibilityLabel)
         .onAppear {
-            guard !reduceMotion else { return }
+            guard animates, !reduceMotion else { return }
             withAnimation(DS.Motion.gentle) {
                 pulse = true
             }
         }
         .onChange(of: reduceMotion) { _, reduced in
+            guard animates else {
+                pulse = false
+                return
+            }
             if reduced {
                 pulse = false
             } else {
                 withAnimation(DS.Motion.gentle) { pulse = true }
             }
         }
+        .onChange(of: animates) { _, enabled in
+            if !enabled { pulse = false }
+        }
+    }
+
+    private var shouldPulse: Bool {
+        animates && pulse && !reduceMotion
     }
 
     private var symbolName: String {
+        // Keep the same filled glyph across moods so metrics stay stable in compact UI.
         switch mood {
-        case .idle: "shield"
+        case .idle: "shield.fill"
         case .blocking: "shield.fill"
-        case .protectionOff: "shield.slash"
+        case .protectionOff: "shield.slash.fill"
         }
     }
 }

@@ -6,19 +6,23 @@ public struct StatusHeaderView: View {
     public let isBlocked: Bool
     public let onRestoreProtection: (() -> Void)?
     public var compact: Bool
+    /// When false, the status orb does not pulse (use in MenuBarExtra to avoid jitter).
+    public var animatesOrb: Bool
 
     public init(
         text: String,
         isProtectionOff: Bool,
         isBlocked: Bool,
         onRestoreProtection: (() -> Void)? = nil,
-        compact: Bool = false
+        compact: Bool = false,
+        animatesOrb: Bool = true
     ) {
         self.text = text
         self.isProtectionOff = isProtectionOff
         self.isBlocked = isBlocked
         self.onRestoreProtection = onRestoreProtection
         self.compact = compact
+        self.animatesOrb = animatesOrb
     }
 
     private var mood: DSAtmosphereMood {
@@ -27,7 +31,7 @@ public struct StatusHeaderView: View {
 
     public var body: some View {
         VStack(spacing: compact ? DS.Space.x4 : DS.Space.x6) {
-            DSStatusOrb(mood: mood, size: compact ? 96 : 148)
+            DSStatusOrb(mood: mood, size: compact ? 96 : 148, animates: animatesOrb)
 
             VStack(spacing: DS.Space.x3) {
                 DSBadge(
@@ -41,12 +45,15 @@ public struct StatusHeaderView: View {
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.7)
                     .lineLimit(3)
+                    // Fixed min height so longer/shorter status lines don't resize chrome.
+                    .frame(minHeight: compact ? 44 : 56, alignment: .center)
                     .accessibilityAddTraits(.isHeader)
 
                 Text(subtitle)
                     .font(DS.Typography.callout)
                     .foregroundStyle(DSAdaptive.mutedForeground)
                     .multilineTextAlignment(.center)
+                    .frame(minHeight: compact ? 36 : 40, alignment: .top)
             }
 
             if isProtectionOff, let onRestoreProtection {

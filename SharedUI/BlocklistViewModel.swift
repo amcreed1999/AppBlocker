@@ -15,7 +15,7 @@ public final class BlocklistViewModel {
 
     private let store: any BlocklistStoring
     private let engine: BlockScheduleEngine
-    private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     public init(
         store: any BlocklistStoring,
@@ -58,15 +58,23 @@ public final class BlocklistViewModel {
     }
 
     public func refreshStatus(now: Date = Date()) {
-        status = engine.status(schedules: blocklist.schedules, at: now)
+        let nextStatus = engine.status(schedules: blocklist.schedules, at: now)
+        // Only publish when values change — avoids MenuBarExtra / Settings thrash.
+        if nextStatus != status {
+            status = nextStatus
+        }
+        let nextHeader: String
         if !authorizationOK {
-            statusHeader = "Protection off"
+            nextHeader = "Protection off"
         } else {
-            statusHeader = status.headerText(
+            nextHeader = nextStatus.headerText(
                 now: now,
                 calendar: engine.calendar,
                 emptyTargets: !hasBlockTargets
             )
+        }
+        if nextHeader != statusHeader {
+            statusHeader = nextHeader
         }
     }
 

@@ -258,6 +258,7 @@ struct MacSettingsView: View {
 }
 
 /// Polished menu-bar popover — status orb, next change, Settings.
+/// Fixed size + no pulsing orb so the window never jumps while open.
 struct MenuBarPopoverView: View {
     @Bindable var model: MacAppModel
     @Environment(\.openWindow) private var openWindow
@@ -267,20 +268,29 @@ struct MenuBarPopoverView: View {
     }
 
     var body: some View {
-        VStack(spacing: DS.Space.x5) {
+        VStack(spacing: DS.Space.x4) {
             StatusHeaderView(
                 text: model.viewModel.statusHeader,
                 isProtectionOff: false,
                 isBlocked: model.viewModel.isBlockedNow(),
-                compact: true
+                compact: true,
+                animatesOrb: false
             )
 
-            if !model.deniedBrowserNames.isEmpty {
-                Text("Can’t check \(model.deniedBrowserNames.joined(separator: ", "))")
-                    .font(DS.Typography.caption)
-                    .foregroundStyle(DSAdaptive.blocked)
-                    .multilineTextAlignment(.center)
-            }
+            // Reserved strip so automation warnings don't resize the popover.
+            Text(model.deniedBrowserNames.isEmpty
+                 ? " "
+                 : "Can’t check \(model.deniedBrowserNames.joined(separator: ", "))")
+                .font(DS.Typography.caption)
+                .foregroundStyle(
+                    model.deniedBrowserNames.isEmpty
+                        ? .clear
+                        : DSAdaptive.blocked
+                )
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .center)
+                .accessibilityHidden(model.deniedBrowserNames.isEmpty)
 
             VStack(spacing: DS.Space.x2) {
                 Button {
@@ -320,7 +330,7 @@ struct MenuBarPopoverView: View {
             }
         }
         .padding(DS.Space.x5)
-        .frame(width: 320)
+        .frame(width: 320, height: 420)
         .dsScreen(mood: mood)
         .onAppear {
             if let delegate = NSApp.delegate as? AppDelegate {

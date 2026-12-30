@@ -18,17 +18,16 @@ final class MacAppModel {
     /// Display names of browsers that denied Apple Events automation.
     var deniedBrowserNames: [String] = []
 
-    var menuBarSymbol: String {
-        if viewModel.isBlockedNow() { return "shield.fill" }
-        return "shield"
-    }
+    /// Stable template SF Symbol for the menu bar status item (monochrome).
+    /// Do not swap symbols — width changes make the menu bar jump.
+    static let menuBarSymbolName = "shield.fill"
 
-    private let noticeController = BlockNoticeController()
-    private let browserReader = BrowserURLReader()
-    private var browserPollTask: Task<Void, Never>?
+    @ObservationIgnored private let noticeController = BlockNoticeController()
+    @ObservationIgnored private let browserReader = BrowserURLReader()
+    @ObservationIgnored private var browserPollTask: Task<Void, Never>?
     /// Debounce: last blocked source URL we already rewrote per browser bundle ID.
-    private var lastRewrittenSourceURLByBrowser: [String: String] = [:]
-    private var websiteCheckInFlight = false
+    @ObservationIgnored private var lastRewrittenSourceURLByBrowser: [String: String] = [:]
+    @ObservationIgnored private var websiteCheckInFlight = false
 
     init() {
         let store: any BlocklistStoring
@@ -153,7 +152,7 @@ final class MacAppModel {
         Task { @MainActor [weak self] in
             guard let self else { return }
             await self.browserReader.clearAllDenied()
-            self.deniedBrowserNames = []
+            self.setDeniedBrowserNames([])
             self.lastRewrittenSourceURLByBrowser.removeAll()
             self.recheckForeground()
         }
@@ -217,7 +216,7 @@ final class MacAppModel {
 
             let result = await self.browserReader.activeTabURL(bundleID: bundleID)
             let denied = await self.browserReader.deniedBrowserNames()
-            self.deniedBrowserNames = denied
+            self.setDeniedBrowserNames(denied)
 
             switch result {
             case .success(let urlString):
@@ -247,7 +246,7 @@ final class MacAppModel {
                 let blockURL = BlockPage.dataURL(blockedHost: host, untilText: untilText)
                 let nav = await self.browserReader.navigateActiveTab(bundleID: bundleID, to: blockURL)
                 let deniedAfter = await self.browserReader.deniedBrowserNames()
-                self.deniedBrowserNames = deniedAfter
+                self.setDeniedBrowserNames(deniedAfter)
 
                 switch nav {
                 case .success:
@@ -293,8 +292,12 @@ final class MacAppModel {
     }
 
     private func presentAppBlock(for name: String, bundleID: String) {
-        blockedAppName = name
-        showBlockNotice = true
+        if blockedAppName != name {
+            blockedAppName = name
+        }
+        if !showBlockNotice {
+            showBlockNotice = true
+        }
         let untilText = untilTextNow()
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             // hide() keeps windows and unsaved documents; it does not force-quit.
@@ -304,8 +307,17 @@ final class MacAppModel {
     }
 
     private func dismissNotice() {
-        showBlockNotice = false
+        if showBlockNotice {
+            showBlockNotice = false
+        }
         noticeController.hide()
+    }
+
+    private func setDeniedBrowserNames(_ names: [String]) {
+        let normalized = names.sorted()
+        if normalized != deniedBrowserNames {
+            deniedBrowserNames = normalized
+        }
     }
 
     private func untilTextNow() -> String {

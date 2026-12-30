@@ -71,11 +71,12 @@ Open the generated workspace in Xcode 26.
 ### Mac
 
 1. Select your Personal Team for `AppBlockerMac`.
-2. Run the `AppBlockerMac` scheme.
-3. Open **Settings…** from the menu bar shield icon.
-4. Select apps and/or add website domains, add schedules, then switch to a blocked app or open a blocked site in a supported browser during an active window.
-5. When macOS asks to allow controlling Safari/Chrome/etc., choose **OK**. If you deny it, Settings shows which browsers can’t be checked and links to Automation privacy.
-6. For a blocked **app**, confirm the block notice appears and the app is hidden (not quit). For a blocked **website**, confirm the active tab navigates to the in-tab block page while Chrome/Safari stays frontmost and other tabs remain usable. After the window ends, sites and apps are available again.
+2. After pulling icon / DesignSystem changes, quit Xcode and run `tuist generate` (then Clean Build Folder if the Dock icon looks stale; `killall Dock` refreshes it).
+3. Run the `AppBlockerMac` scheme.
+4. Open **Settings…** from the menu bar shield icon (template SF Symbol — monochrome).
+5. Select apps and/or add website domains, add schedules, then switch to a blocked app or open a blocked site in a supported browser during an active window.
+6. When macOS asks to allow controlling Safari/Chrome/etc., choose **OK**. If you deny it, Settings shows which browsers can’t be checked and links to Automation privacy.
+7. For a blocked **app**, confirm the block notice appears and the app is hidden (not quit). For a blocked **website**, confirm the active tab navigates to the in-tab block page while Chrome/Safari stays frontmost and other tabs remain usable. After the window ends, sites and apps are available again.
 
 The Mac target intentionally leaves App Sandbox off so frontmost-app observation, `NSRunningApplication.hide()`, and Apple Events work without Accessibility. `NSAppleEventsUsageDescription` is set in Info.plist. If you later enable App Sandbox, also add `com.apple.security.automation.apple-events`. Sign locally; never commit certificates or provisioning profiles.
 

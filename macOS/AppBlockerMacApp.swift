@@ -7,8 +7,14 @@ struct AppBlockerMacApp: App {
     @State private var model = MacAppModel()
 
     var body: some Scene {
-        MenuBarExtra("AppBlocker", systemImage: model.menuBarSymbol) {
+        // Icon-only status item with a stable template SF Symbol (fixed width).
+        MenuBarExtra {
             MenuBarPopoverView(model: model)
+        } label: {
+            // Empty title + fixed template glyph — adapts to light/dark menu bars.
+            Image(systemName: MacAppModel.menuBarSymbolName)
+                .symbolRenderingMode(.monochrome)
+                .accessibilityLabel("AppBlocker")
         }
         .menuBarExtraStyle(.window)
 
