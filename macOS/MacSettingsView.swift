@@ -19,7 +19,18 @@ struct MacSettingsView: View {
                     isBlocked: model.viewModel.isBlockedNow()
                 )
 
+                if !model.deniedBrowserNames.isEmpty {
+                    automationDeniedCard
+                }
+
                 appsSection
+                WebsiteListView(
+                    websites: model.viewModel.blocklist.websites,
+                    draftDomain: $model.draftWebsite,
+                    validationMessage: model.websiteValidationMessage,
+                    onAdd: { model.addDraftWebsite() },
+                    onRemove: { model.removeWebsite($0) }
+                )
                 ScheduleListView(
                     schedules: model.viewModel.blocklist.schedules,
                     onToggle: { id, enabled in
@@ -58,6 +69,27 @@ struct MacSettingsView: View {
         }
     }
 
+    private var automationDeniedCard: some View {
+        DSCard {
+            VStack(alignment: .leading, spacing: DS.Space.x3) {
+                DSBadge("Automation off", variant: .warning)
+                Text("Can’t check: \(model.deniedBrowserNames.joined(separator: ", "))")
+                    .font(DS.Typography.headline)
+                Text("macOS blocked Apple Events for these browsers. Allow AppBlocker under System Settings → Privacy & Security → Automation, then retry.")
+                    .font(DS.Typography.callout)
+                    .foregroundStyle(DSAdaptive.mutedForeground)
+                HStack(spacing: DS.Space.x2) {
+                    DSButton("Open System Settings", variant: .secondary, size: .sm) {
+                        model.openAutomationSettings()
+                    }
+                    DSButton("Retry", variant: .outline, size: .sm) {
+                        model.retryBrowserAutomation()
+                    }
+                }
+            }
+        }
+    }
+
     private var filteredApps: [MacAppInfo] {
         let selectedIDs = Set(model.viewModel.blocklist.appTokens.compactMap {
             String(data: $0, encoding: .utf8)
@@ -85,7 +117,7 @@ struct MacSettingsView: View {
             if model.viewModel.blocklist.appTokens.isEmpty {
                 DSEmptyState(
                     title: "Choose apps to block",
-                    message: "Schedules stay saved. Select apps installed on this Mac.",
+                    message: "Schedules stay saved. Select apps installed on this Mac. Websites can be added below.",
                     systemImage: "app.badge"
                 )
             }

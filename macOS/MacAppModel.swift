@@ -13,6 +13,10 @@ final class MacAppModel {
     var availableApps: [MacAppInfo] = []
     var showBlockNotice = false
     var blockedAppName: String = ""
+    var draftWebsite = ""
+    var websiteValidationMessage: String?
+    /// Display names of browsers that denied Apple Events automation.
+    var deniedBrowserNames: [String] = []
 
     var menuBarSymbol: String {
         if viewModel.isBlockedNow() { return "shield.fill" }
@@ -20,6 +24,8 @@ final class MacAppModel {
     }
 
     private let noticeController = BlockNoticeController()
+    private let browserReader = BrowserURLReader()
+    private var browserPollTask: Task<Void, Never>?
 
     init() {
         let store: any BlocklistStoring
@@ -35,10 +41,13 @@ final class MacAppModel {
     func start() {
         viewModel.authorizationOK = true
         viewModel.start()
+        startBrowserPolling()
         recheckForeground()
     }
 
     func stop() {
+        browserPollTask?.cancel()
+        browserPollTask = nil
         viewModel.stop()
         noticeController.hide()
     }
@@ -94,6 +103,24 @@ final class MacAppModel {
         viewModel.blocklist.appTokens.contains(Data(app.bundleID.utf8))
     }
 
+    func addDraftWebsite() {
+        let raw = draftWebsite
+        if viewModel.addWebsite(raw) {
+            draftWebsite = ""
+            websiteValidationMessage = nil
+            recheckForeground()
+        } else if BlockedDomain.normalize(raw) == nil {
+            websiteValidationMessage = "Enter a valid domain such as reddit.com."
+        } else {
+            websiteValidationMessage = "That site is already on the list."
+        }
+    }
+
+    func removeWebsite(_ domain: String) {
+        viewModel.removeWebsite(domain)
+        recheckForeground()
+    }
+
     func saveSchedule(_ window: ScheduleWindow) {
         do {
             try viewModel.upsertSchedule(window)
@@ -115,6 +142,19 @@ final class MacAppModel {
         recheckForeground()
     }
 
+    func openAutomationSettings() {
+        BrowserAutomationSettings.openAutomationPrivacyPane()
+    }
+
+    func retryBrowserAutomation() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.browserReader.clearAllDenied()
+            self.deniedBrowserNames = []
+            self.recheckForeground()
+        }
+    }
+
     func recheckForeground() {
         // Snapshot frontmost app identifiers before deciding.
         let front = NSWorkspace.shared.frontmostApplication
@@ -126,31 +166,102 @@ final class MacAppModel {
     func handleForegroundApp(bundleID: String?, localizedName: String?) {
         guard viewModel.isBlockedNow(),
               let bundleID,
-              bundleID != AppConstants.macBundleID,
-              viewModel.blocklist.appTokens.contains(Data(bundleID.utf8))
+              bundleID != AppConstants.macBundleID
         else {
-            showBlockNotice = false
-            noticeController.hide()
+            dismissNotice()
             return
         }
 
-        blockedAppName = localizedName ?? bundleID
+        // App blocklist hit — hide and show notice without quitting.
+        if viewModel.blocklist.appTokens.contains(Data(bundleID.utf8)) {
+            presentBlock(for: localizedName ?? bundleID, bundleID: bundleID)
+            return
+        }
+
+        // Website check for supported browsers.
+        guard BrowserURLReader.Browser.from(bundleID: bundleID) != nil else {
+            dismissNotice()
+            return
+        }
+        guard viewModel.blocklist.hasSelectedWebsites else {
+            dismissNotice()
+            return
+        }
+
+        let websites = viewModel.blocklist.websites
+        let browserName = localizedName ?? bundleID
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Apple Events run inside the actor (off the main actor's cooperative pool).
+            let result = await self.browserReader.activeTabURL(bundleID: bundleID)
+            let denied = await self.browserReader.deniedBrowserNames()
+            self.deniedBrowserNames = denied
+
+            switch result {
+            case .success(let urlString):
+                // Snapshot URL string before any further work.
+                let urlSnapshot = urlString
+                if BlockedDomain.matches(urlString: urlSnapshot, blockedDomains: websites) {
+                    self.presentBlock(for: browserName, bundleID: bundleID, websiteURL: urlSnapshot)
+                } else {
+                    self.dismissNotice()
+                }
+            case .failure(.permissionDenied):
+                self.dismissNotice()
+            case .failure:
+                self.dismissNotice()
+            }
+        }
+    }
+
+    private func startBrowserPolling() {
+        browserPollTask?.cancel()
+        browserPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2.0))
+                guard let self else { return }
+                // Only poll while a schedule is active and websites are configured.
+                guard self.viewModel.isBlockedNow(),
+                      self.viewModel.blocklist.hasSelectedWebsites
+                else { continue }
+                let frontID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                guard let frontID,
+                      BrowserURLReader.Browser.from(bundleID: frontID) != nil
+                else { continue }
+                self.recheckForeground()
+            }
+        }
+    }
+
+    private func presentBlock(for name: String, bundleID: String, websiteURL: String? = nil) {
+        blockedAppName = name
         showBlockNotice = true
-        let untilText: String
+        let untilText = untilTextNow()
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
+            // hide() keeps windows/tabs and unsaved documents; it does not force-quit.
+            _ = running.hide()
+        }
+        let detail: String
+        if let websiteURL, let host = BlockedDomain.host(fromURLString: websiteURL) {
+            detail = host
+        } else {
+            detail = name
+        }
+        noticeController.show(appName: detail, untilText: untilText)
+    }
+
+    private func dismissNotice() {
+        showBlockNotice = false
+        noticeController.hide()
+    }
+
+    private func untilTextNow() -> String {
         if case .blocked(let until) = viewModel.status {
             let formatter = DateFormatter()
             formatter.timeStyle = .short
-            untilText = formatter.string(from: until)
-        } else {
-            untilText = "later"
+            return formatter.string(from: until)
         }
-
-        // Redirect focus without quitting the blocked app or discarding work.
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
-            // hide() keeps windows and unsaved documents; it does not force-quit.
-            _ = running.hide()
-        }
-        noticeController.show(appName: blockedAppName, untilText: untilText)
+        return "later"
     }
 }
 

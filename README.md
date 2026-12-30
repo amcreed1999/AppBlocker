@@ -1,6 +1,6 @@
 # AppBlocker
 
-**AppBlocker** is a free, open-source, offline scheduled app blocker for **iPhone** and **Mac**. Choose distracting apps, set recurring weekly windows, and keep those apps unavailable during those times. Everything runs locally — no account, no unlock code, no backend, no analytics, no ads, and no network calls.
+**AppBlocker** is a free, open-source, offline scheduled app **and website** blocker for **iPhone** and **Mac**. Choose distracting apps and sites, set recurring weekly windows, and keep those targets unavailable during those times. Everything runs locally — no account, no unlock code, no backend, no analytics, no ads, and no network calls.
 
 Released under the [MIT License](LICENSE).
 
@@ -11,23 +11,30 @@ Released under the [MIT License](LICENSE).
 - Start is inclusive, end is exclusive. Overnight windows (for example Friday 22:00–07:00) continue into the next day.
 - Overlapping or back-to-back windows merge so there is never a gap.
 - Changes apply immediately. There is no temporary unlock button.
-- Status header examples: **Blocked until 12:00**, **Next block Monday at 10:00**, or **Choose apps to block** when the list is empty (schedules stay saved).
+- Status header examples: **Blocked until 12:00**, **Next block Monday at 10:00**, or **Choose apps or websites to block** when the list is empty (schedules stay saved).
 
 ### iPhone
 
 Uses the system Screen Time stack:
 
-- `FamilyControls` / `FamilyActivityPicker` for app selection
-- `ManagedSettings` shields to block selected apps
-- `DeviceActivity` + a `DeviceActivityMonitor` extension so schedules keep working while the main app is closed
+- `FamilyControls` / `FamilyActivityPicker` for apps **and** websites (`webDomainTokens`)
+- Typed domains (for example `reddit.com`) stored in the local blocklist
+- `ManagedSettings` shields (`shield.applications`, `shield.webDomains`) plus `webContent.blockedByFilter = .specific` for typed domains
+- `DeviceActivity` + a `DeviceActivityMonitor` extension so schedules keep working while the main app is closed (apps and websites)
 
 If authorization is missing, the UI shows **Protection off** with a way to restore it.
 
 ### Mac
 
-Menu bar app with a settings window. Closing settings leaves the blocker running. When a listed app comes to the foreground during a window, AppBlocker redirects focus to a block notice and hides the app **without** quitting it or discarding unsaved work. Quitting shows a warning that protection will end.
+Menu bar app with a settings window. Closing settings leaves the blocker running.
 
-Frontmost-app checks use `NSWorkspace` notifications (Dock, Command-Tab, Mission Control / Spaces, wake, clock, and time-zone changes). **Accessibility is not required.**
+- **Apps:** when a listed app comes to the foreground during a window, AppBlocker redirects focus to a block notice and hides the app **without** quitting it or discarding unsaved work.
+- **Websites:** typed domains (normalised: lowercase, strip scheme/`www.`/paths; match host and subdomains). During a window, when Safari, Google Chrome, Arc, Microsoft Edge, or Brave is frontmost, AppBlocker reads the active tab URL via Apple Events on a short timer and on activation. Matching sites trigger the same block notice. Tabs are never closed and browsers are never quit.
+- Quitting shows a warning that protection will end.
+
+Frontmost-app checks use `NSWorkspace` notifications (Dock, Command-Tab, Mission Control / Spaces, wake, clock, and time-zone changes). **Accessibility is not required.** Website checks need **Automation** permission per browser the first time macOS prompts (System Settings → Privacy & Security → Automation). Denied browsers are listed in Settings with a way to open System Settings and retry.
+
+A network-level Mac filter (NetworkExtension / content filter) would need a paid Apple Developer Program account and is **future work** — this MVP uses Apple Events only.
 
 ## Requirements
 
@@ -54,7 +61,7 @@ Open the generated workspace in Xcode 26.
 3. Enable the **App Groups** capability on both targets and use `group.com.amcreed.appblocker` (or change the ID consistently in entitlements + `Core/AppConstants.swift`).
 4. Run the `AppBlocker` scheme on your iPhone.
 5. Grant Screen Time / Family Controls access when prompted.
-6. Choose apps, add schedules (for example weekdays 10:00–12:00 and 14:00–15:30), then background or force-quit the app and confirm the block still applies.
+6. Choose apps and/or websites (picker + typed domains), add schedules (for example weekdays 10:00–12:00 and 14:00–15:30), then background or force-quit the app and confirm the block still applies.
 
 **Family Controls entitlement notes**
 
@@ -66,30 +73,31 @@ Open the generated workspace in Xcode 26.
 1. Select your Personal Team for `AppBlockerMac`.
 2. Run the `AppBlockerMac` scheme.
 3. Open **Settings…** from the menu bar shield icon.
-4. Select apps, add schedules, then switch to a blocked app via Dock or Command-Tab during an active window.
-5. Confirm the block notice appears and the blocked app’s windows remain available after the window ends.
+4. Select apps and/or add website domains, add schedules, then switch to a blocked app or open a blocked site in a supported browser during an active window.
+5. When macOS asks to allow controlling Safari/Chrome/etc., choose **OK**. If you deny it, Settings shows which browsers can’t be checked and links to Automation privacy.
+6. Confirm the block notice appears; windows and tabs remain available after the window ends.
 
-The Mac target intentionally leaves App Sandbox off so frontmost-app observation and `NSRunningApplication.hide()` work without Accessibility. Sign locally; never commit certificates or provisioning profiles.
+The Mac target intentionally leaves App Sandbox off so frontmost-app observation, `NSRunningApplication.hide()`, and Apple Events work without Accessibility. `NSAppleEventsUsageDescription` is set in Info.plist. If you later enable App Sandbox, also add `com.apple.security.automation.apple-events`. Sign locally; never commit certificates or provisioning profiles.
 
 ## Run core tests without Xcode
 
-Scheduling validation, overnight handling, merging, and status text live in the pure-Swift `AppBlockerCore` module:
+Scheduling validation, overnight handling, merging, domain matching, and status text live in the pure-Swift `AppBlockerCore` module:
 
 ```bash
 swift test
 ```
 
-CI runs the same command on Ubuntu with the `swift:6.0` image. Full iOS / macOS / Family Controls / DeviceActivity verification still needs Xcode 26 on a Mac (and a physical iPhone for Screen Time).
+CI runs the same command on Ubuntu with the `swift:6.0` image. Full iOS / macOS / Family Controls / DeviceActivity / Apple Events verification still needs Xcode 26 on a Mac (and a physical iPhone for Screen Time).
 
 ## Project layout
 
 ```
-Core/                           Pure Swift scheduling + local persistence helpers
+Core/                           Pure Swift scheduling, domains, persistence helpers
 DesignSystem/                   In-repo shadcn-style tokens and primitives
-SharedUI/                       Status header, schedule list/editor, view model
+SharedUI/                       Status header, schedule/website editors, view model
 iOS/                            iPhone app (FamilyControls / ManagedSettings)
 DeviceActivityMonitorExtension/ Monitor extension for closed-app enforcement
-macOS/                          Menu bar app + settings + foreground monitor
+macOS/                          Menu bar app + settings + browser URL reader
 Tests/                          Swift Testing coverage for AppBlockerCore
 ```
 
@@ -109,8 +117,8 @@ Because Swift 6 strict-concurrency readiness for the project’s deployment targ
 
 ## Privacy
 
-App selections and schedules stay on each device. The iPhone shares selection + schedule JSON with its DeviceActivity extension through an App Group on device. There is no sync between iPhone and Mac in this version.
+App selections, website lists, and schedules stay on each device. The iPhone shares selection + schedule JSON with its DeviceActivity extension through an App Group on device. There is no sync between iPhone and Mac in this version. Mac website checks read the active tab URL only while a schedule is active; nothing is uploaded.
 
 ## Later (out of scope)
 
-Partner requests, unlock codes, temporary exceptions, website filtering, device sync, usage reports, and social features are intentionally deferred.
+Partner requests, unlock codes, temporary exceptions, device sync, usage reports, social features, and a NetworkExtension-based Mac content filter (paid developer account) are intentionally deferred.

@@ -166,25 +166,25 @@ struct BlockScheduleEngineTests {
 
         let blocked = engine.status(schedules: [morning], at: date(2026, 3, 2, 11, 0))
         #expect(
-            blocked.headerText(now: date(2026, 3, 2, 11, 0), calendar: calendar, emptyApps: false)
+            blocked.headerText(now: date(2026, 3, 2, 11, 0), calendar: calendar, emptyTargets: false)
                 == "Blocked until 12:00"
         )
 
         let next = engine.status(schedules: [morning], at: date(2026, 3, 2, 9, 0))
         #expect(
-            next.headerText(now: date(2026, 3, 2, 9, 0), calendar: calendar, emptyApps: false)
+            next.headerText(now: date(2026, 3, 2, 9, 0), calendar: calendar, emptyTargets: false)
                 == "Next block today at 10:00"
         )
 
         let sunday = engine.status(schedules: [morning], at: date(2026, 3, 1, 9, 0))
         #expect(
-            sunday.headerText(now: date(2026, 3, 1, 9, 0), calendar: calendar, emptyApps: false)
+            sunday.headerText(now: date(2026, 3, 1, 9, 0), calendar: calendar, emptyTargets: false)
                 == "Next block Monday at 10:00"
         )
 
         #expect(
-            blocked.headerText(now: date(2026, 3, 2, 11, 0), calendar: calendar, emptyApps: true)
-                == "Choose apps to block"
+            blocked.headerText(now: date(2026, 3, 2, 11, 0), calendar: calendar, emptyTargets: true)
+                == "Choose apps or websites to block"
         )
     }
 

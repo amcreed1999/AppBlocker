@@ -2,7 +2,7 @@ import Foundation
 
 /// Computed blocking state for the status header.
 public enum BlockStatus: Equatable, Sendable {
-    /// Apps are blocked until this local date (exclusive end of the merged window).
+    /// Targets are blocked until this local date (exclusive end of the merged window).
     case blocked(until: Date)
     /// Next block begins at this local date.
     case nextBlock(at: Date)
@@ -12,10 +12,10 @@ public enum BlockStatus: Equatable, Sendable {
     public func headerText(
         now: Date = Date(),
         calendar: Calendar = .current,
-        emptyApps: Bool
+        emptyTargets: Bool
     ) -> String {
-        if emptyApps {
-            return "Choose apps to block"
+        if emptyTargets {
+            return "Choose apps or websites to block"
         }
         switch self {
         case .blocked(let until):

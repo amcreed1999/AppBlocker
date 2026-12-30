@@ -21,6 +21,15 @@ struct ContentView: View {
                     )
 
                     appsSection
+                    WebsiteListView(
+                        websites: model.viewModel.blocklist.websites,
+                        draftDomain: $model.draftWebsite,
+                        validationMessage: model.websiteValidationMessage,
+                        onAdd: { model.addDraftWebsite() },
+                        onRemove: { model.removeWebsite($0) },
+                        pickerSummary: model.pickerWebsiteSummary,
+                        onChooseFromSystem: { model.isPickerPresented = true }
+                    )
                     ScheduleListView(
                         schedules: model.viewModel.blocklist.schedules,
                         onToggle: { id, enabled in
@@ -83,7 +92,7 @@ struct ContentView: View {
                 {
                     DSEmptyState(
                         title: "Choose apps to block",
-                        message: "Schedules stay saved. Pick apps with the system Screen Time picker.",
+                        message: "Schedules stay saved. Pick apps with the system Screen Time picker. Websites can be added below.",
                         systemImage: "app.badge"
                     )
                 } else {

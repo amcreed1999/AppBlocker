@@ -8,8 +8,10 @@ import AppBlockerCore
 public final class BlocklistViewModel {
     public private(set) var blocklist: Blocklist
     public private(set) var status: BlockStatus = .noSchedules
-    public private(set) var statusHeader: String = "Choose apps to block"
+    public private(set) var statusHeader: String = "Choose apps or websites to block"
     public var authorizationOK: Bool = true
+    /// Extra block targets that live outside the JSON blocklist (e.g. iOS picker web domains).
+    public var hasExternalBlockTargets: Bool = false
 
     private let store: any BlocklistStoring
     private let engine: BlockScheduleEngine
@@ -23,6 +25,10 @@ public final class BlocklistViewModel {
         self.engine = BlockScheduleEngine(calendar: calendar)
         self.blocklist = (try? store.load()) ?? Blocklist()
         refreshStatus()
+    }
+
+    public var hasBlockTargets: Bool {
+        blocklist.hasBlockTargets || hasExternalBlockTargets
     }
 
     public func start() {
@@ -59,14 +65,14 @@ public final class BlocklistViewModel {
             statusHeader = status.headerText(
                 now: now,
                 calendar: engine.calendar,
-                emptyApps: !blocklist.hasSelectedApps
+                emptyTargets: !hasBlockTargets
             )
         }
     }
 
     public func isBlockedNow(at date: Date = Date()) -> Bool {
         authorizationOK
-            && blocklist.hasSelectedApps
+            && hasBlockTargets
             && engine.isBlocked(schedules: blocklist.schedules, at: date)
     }
 
@@ -78,6 +84,21 @@ public final class BlocklistViewModel {
     public func setApps(tokens: [Data], displayNames: [String]) {
         blocklist.appTokens = tokens
         blocklist.appDisplayNames = displayNames
+        persistAndRefresh()
+    }
+
+    @discardableResult
+    public func addWebsite(_ raw: String) -> Bool {
+        var websites = blocklist.websites
+        let inserted = BlockedDomain.insert(raw, into: &websites)
+        guard inserted else { return false }
+        blocklist.websites = websites
+        persistAndRefresh()
+        return true
+    }
+
+    public func removeWebsite(_ domain: String) {
+        blocklist.websites.removeAll { $0 == domain }
         persistAndRefresh()
     }
 

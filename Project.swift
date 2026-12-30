@@ -52,7 +52,7 @@ let project = Project(
                         "UIInterfaceOrientationPortrait",
                     ],
                     "NSFamilyControlsUsageDescription":
-                        "AppBlocker uses Screen Time controls to block the apps you choose during scheduled windows. Everything stays on this iPhone.",
+                        "AppBlocker uses Screen Time controls to block the apps and websites you choose during scheduled windows. Everything stays on this iPhone.",
                 ]
             ),
             sources: [
@@ -108,6 +108,8 @@ let project = Project(
                     "CFBundleDisplayName": "AppBlocker",
                     "LSUIElement": true,
                     "NSPrincipalClass": "NSApplication",
+                    "NSAppleEventsUsageDescription":
+                        "AppBlocker reads the active browser tab URL during a scheduled block so it can redirect you away from sites on your blocklist. Tabs are never closed and browsers are never quit.",
                 ]
             ),
             sources: [

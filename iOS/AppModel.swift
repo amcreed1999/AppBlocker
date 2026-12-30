@@ -13,6 +13,8 @@ final class AppModel {
     var isPickerPresented = false
     var editingSchedule: ScheduleWindow?
     var isEditorPresented = false
+    var draftWebsite = ""
+    var websiteValidationMessage: String?
 
     private let center = AuthorizationCenter.shared
     private let activityCenter = DeviceActivityCenter()
@@ -31,6 +33,13 @@ final class AppModel {
         if let restored = FamilyControlsBridge.loadSelection() {
             selection = restored
         }
+        syncExternalTargets()
+    }
+
+    var pickerWebsiteSummary: String? {
+        let count = selection.webDomainTokens.count
+        guard count > 0 else { return nil }
+        return "\(count) site\(count == 1 ? "" : "s") from Screen Time picker"
     }
 
     func bootstrap() async {
@@ -77,6 +86,25 @@ final class AppModel {
             return withUnsafeBytes(of: &value) { Data($0) }
         }
         viewModel.setApps(tokens: tokens, displayNames: names)
+        syncExternalTargets()
+        applyEnforcement()
+    }
+
+    func addDraftWebsite() {
+        let raw = draftWebsite
+        if viewModel.addWebsite(raw) {
+            draftWebsite = ""
+            websiteValidationMessage = nil
+            applyEnforcement()
+        } else if BlockedDomain.normalize(raw) == nil {
+            websiteValidationMessage = "Enter a valid domain such as reddit.com."
+        } else {
+            websiteValidationMessage = "That site is already on the list."
+        }
+    }
+
+    func removeWebsite(_ domain: String) {
+        viewModel.removeWebsite(domain)
         applyEnforcement()
     }
 
@@ -106,22 +134,22 @@ final class AppModel {
     /// Apply or clear shields immediately, and (re)register DeviceActivity schedules
     /// so enforcement continues while the main app is closed.
     func applyEnforcement() {
+        syncExternalTargets()
         let blockedNow = viewModel.isBlockedNow()
         let applicationTokens = selection.applicationTokens
         let categoryTokens = selection.categoryTokens
-        let hasSelection = !applicationTokens.isEmpty || !categoryTokens.isEmpty
-        if blockedNow, viewModel.authorizationOK, hasSelection {
-            // Assign with if/else (not `??` / ternaries of mixed concrete types).
-            if applicationTokens.isEmpty {
-                store.shield.applications = nil
-            } else {
-                store.shield.applications = applicationTokens
-            }
-            if categoryTokens.isEmpty {
-                store.shield.applicationCategories = nil
-            } else {
-                store.shield.applicationCategories = .specific(categoryTokens)
-            }
+        let webDomainTokens = selection.webDomainTokens
+        let typedWebsites = viewModel.blocklist.websites
+
+        if blockedNow, viewModel.authorizationOK {
+            applyAppShields(
+                applicationTokens: applicationTokens,
+                categoryTokens: categoryTokens
+            )
+            applyWebShields(
+                webDomainTokens: webDomainTokens,
+                typedWebsites: typedWebsites
+            )
         } else {
             clearShields()
         }
@@ -138,9 +166,55 @@ final class AppModel {
         }
     }
 
+    private func syncExternalTargets() {
+        let hasPickerTargets =
+            !selection.applicationTokens.isEmpty
+            || !selection.categoryTokens.isEmpty
+            || !selection.webDomainTokens.isEmpty
+        viewModel.hasExternalBlockTargets = hasPickerTargets
+        viewModel.refreshStatus()
+    }
+
+    private func applyAppShields(
+        applicationTokens: Set<ApplicationToken>,
+        categoryTokens: Set<ActivityCategoryToken>
+    ) {
+        if applicationTokens.isEmpty {
+            store.shield.applications = nil
+        } else {
+            store.shield.applications = applicationTokens
+        }
+        if categoryTokens.isEmpty {
+            store.shield.applicationCategories = nil
+        } else {
+            store.shield.applicationCategories = .specific(categoryTokens)
+        }
+    }
+
+    private func applyWebShields(
+        webDomainTokens: Set<WebDomainToken>,
+        typedWebsites: [String]
+    ) {
+        if webDomainTokens.isEmpty {
+            store.shield.webDomains = nil
+        } else {
+            store.shield.webDomains = webDomainTokens
+        }
+
+        // Typed domains use the web-content filter (not FamilyActivity tokens).
+        let managedDomains = Set(typedWebsites.map { WebDomain(domain: $0) })
+        if managedDomains.isEmpty {
+            store.webContent.blockedByFilter = nil
+        } else {
+            store.webContent.blockedByFilter = .specific(managedDomains)
+        }
+    }
+
     private func clearShields() {
         store.shield.applications = nil
         store.shield.applicationCategories = nil
+        store.shield.webDomains = nil
+        store.webContent.blockedByFilter = nil
         store.clearAllSettings()
     }
 }

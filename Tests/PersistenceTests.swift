@@ -21,6 +21,7 @@ struct PersistenceTests {
                 end: TimeOfDay(hour: 12, minute: 0)
             ),
         ]
+        #expect(BlockedDomain.insert("https://www.Reddit.com/r/x", into: &list.websites))
         try store.save(list)
 
         let loaded = try store.load()
@@ -28,6 +29,7 @@ struct PersistenceTests {
         #expect(loaded.schedules.count == 1)
         #expect(loaded.schedules[0].name == "Morning")
         #expect(loaded.appTokens.isEmpty)
+        #expect(loaded.websites == ["reddit.com"])
     }
 
     @Test("Missing file returns a default empty blocklist")

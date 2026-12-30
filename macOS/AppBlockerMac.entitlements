@@ -2,9 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Sandbox is off so the menu bar blocker can observe frontmost apps and
-	     call NSRunningApplication.hide() without Accessibility. Local signing
-	     only — never commit a Team ID. -->
+	<!-- Sandbox is off so the menu bar blocker can observe frontmost apps,
+	     call NSRunningApplication.hide(), and send Apple Events to supported
+	     browsers for active-tab URL checks — without Accessibility or a
+	     NetworkExtension. Local signing only; never commit a Team ID.
+	     If you later enable App Sandbox, also add
+	     com.apple.security.automation.apple-events = true. -->
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
 </dict>
