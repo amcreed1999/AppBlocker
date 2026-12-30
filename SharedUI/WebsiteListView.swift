@@ -29,14 +29,20 @@ public struct WebsiteListView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x3) {
+        VStack(alignment: .leading, spacing: DS.Space.x4) {
             HStack {
-                Text("Websites")
-                    .font(DS.Typography.headline)
-                Spacer()
+                DSSectionHeader("Websites", systemImage: "globe")
+                Spacer(minLength: DS.Space.x2)
                 if let onChooseFromSystem {
-                    DSButton("Choose sites", variant: .secondary, size: .sm, action: onChooseFromSystem)
-                        .frame(width: 130)
+                    Button(action: onChooseFromSystem) {
+                        Label("Choose", systemImage: "plus.circle")
+                            .font(DS.Typography.caption)
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, DS.Space.x3)
+                            .padding(.vertical, DS.Space.x2)
+                    }
+                    .dsGlass(cornerRadius: DS.Radius.full, interactive: true)
+                    .accessibilityLabel("Choose websites from system picker")
                 }
             }
 
@@ -48,39 +54,73 @@ public struct WebsiteListView: View {
 
             HStack(spacing: DS.Space.x2) {
                 DSInput("example.com", text: $draftDomain)
-                DSButton("Add", variant: .primary, size: .sm, action: onAdd)
-                    .frame(width: 72)
+                    .textInputAutocapitalizationCompat()
+                    .accessibilityLabel("Website domain")
+                Button(action: onAdd) {
+                    Image(systemName: "plus")
+                        .fontWeight(.semibold)
+                        .frame(width: 44, height: 44)
+                }
+                .dsGlass(cornerRadius: DS.Radius.md, interactive: true)
+                .accessibilityLabel("Add website")
             }
 
             if let validationMessage {
                 Text(validationMessage)
                     .font(DS.Typography.caption)
                     .foregroundStyle(DSAdaptive.destructive)
+                    .accessibilityLabel(validationMessage)
             }
 
             if websites.isEmpty && (pickerSummary == nil || pickerSummary?.isEmpty == true) {
-                DSEmptyState(
-                    title: "No websites yet",
-                    message: "Add domains such as reddit.com. Subdomains are included automatically.",
-                    systemImage: "globe"
-                )
+                DSCard {
+                    DSEmptyState(
+                        title: "No websites yet",
+                        message: "Add domains such as reddit.com. Subdomains are included automatically.",
+                        systemImage: "globe"
+                    )
+                }
             } else if !websites.isEmpty {
                 DSCard {
-                    VStack(alignment: .leading, spacing: DS.Space.x2) {
-                        ForEach(websites, id: \.self) { domain in
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(websites.enumerated()), id: \.element) { index, domain in
                             HStack {
+                                Image(systemName: "link")
+                                    .foregroundStyle(DSAdaptive.mutedForeground)
+                                    .accessibilityHidden(true)
                                 Text(domain)
                                     .font(DS.Typography.body)
                                 Spacer()
-                                DSButton("Remove", variant: .ghost, size: .sm) {
+                                Button(role: .destructive) {
                                     onRemove(domain)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(DSAdaptive.mutedForeground)
                                 }
-                                .frame(width: 88)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(domain)")
+                            }
+                            .padding(.vertical, DS.Space.x3)
+                            if index < websites.count - 1 {
+                                Divider().opacity(0.35)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func textInputAutocapitalizationCompat() -> some View {
+        #if os(iOS)
+        self.textInputAutocapitalization(.never)
+            .keyboardType(.URL)
+            .autocorrectionDisabled()
+        #else
+        self
+        #endif
     }
 }

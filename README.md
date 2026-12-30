@@ -113,7 +113,7 @@ Preferred external option was [ShadKit](https://github.com/jasonkneen/shadkit) (
 | Controls | Button, Card, Badge, Switch, Input, and more are present |
 | Swift 6 / iOS 26 / macOS 26 | **Not verified** — package still declares swift-tools-version 5.9 and iOS 17 / macOS 14; this Linux environment cannot compile SwiftUI for Apple platforms |
 
-Because Swift 6 strict-concurrency readiness for the project’s deployment targets could not be verified, AppBlocker ships an in-repo **DesignSystem** module (tokens for colour / spacing / radius / typography in light and dark, plus Button, Card, Badge, Switch row, Input, Empty state). Screens use those shared components. The iPhone app still presents the system `FamilyActivityPicker`.
+Because Swift 6 strict-concurrency readiness for the project’s deployment targets could not be verified, AppBlocker ships an in-repo **DesignSystem**: calm dark-first tokens (soft mint accent, amber “blocking” glow), atmosphere wash, status orb, glass helpers for floating chrome (`glassEffect` on iOS/macOS 26 with Reduce Transparency fallbacks), and shared Button / Card / Badge / Input / Empty state primitives. Screens prefer native SwiftUI navigation, forms, and pickers. The iPhone app still presents the system `FamilyActivityPicker`.
 
 ## Privacy
 

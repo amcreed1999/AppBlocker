@@ -8,22 +8,18 @@ struct AppBlockerMacApp: App {
 
     var body: some Scene {
         MenuBarExtra("AppBlocker", systemImage: model.menuBarSymbol) {
-            MenuBarContent(model: model)
-                .onAppear {
-                    appDelegate.attach(model: model)
-                }
+            MenuBarPopoverView(model: model)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
 
         Window("AppBlocker Settings", id: "settings") {
             MacSettingsView(model: model)
-                .dsScreen()
-                .frame(minWidth: 480, minHeight: 560)
+                .frame(minWidth: 720, minHeight: 480)
                 .onAppear {
                     appDelegate.attach(model: model)
                 }
         }
-        .defaultSize(width: 520, height: 640)
+        .defaultSize(width: 820, height: 560)
         .commands {
             CommandGroup(replacing: .appTermination) {
                 Button("Quit AppBlocker…") {

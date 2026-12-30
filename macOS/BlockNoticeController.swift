@@ -10,15 +10,18 @@ final class BlockNoticeController {
         let root = BlockNoticeView(appName: appName, untilText: untilText) { [weak self] in
             self?.hide()
         }
-        let hosting = NSHostingController(rootView: root.dsScreen())
+        let hosting = NSHostingController(
+            rootView: root.dsScreen(mood: .blocking)
+        )
 
         let panel = self.panel ?? NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 220),
-            styleMask: [.titled, .closable, .nonactivatingPanel],
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 320),
+            styleMask: [.titled, .closable, .nonactivatingPanel, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.title = "AppBlocker"
+        panel.titlebarAppearsTransparent = true
         panel.contentViewController = hosting
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -39,16 +42,26 @@ struct BlockNoticeView: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x4) {
+        VStack(spacing: DS.Space.x5) {
+            DSStatusOrb(mood: .blocking, size: 88)
+
             DSBadge("Blocked", variant: .warning)
+
             Text(appName)
                 .font(DS.Typography.title)
+                .multilineTextAlignment(.center)
+
             Text("Access returns at \(untilText). Your windows and unsaved work stay open.")
                 .font(DS.Typography.callout)
                 .foregroundStyle(DSAdaptive.mutedForeground)
+                .multilineTextAlignment(.center)
+
             DSButton("OK", variant: .primary, action: onDismiss)
+                .frame(maxWidth: 200)
         }
-        .padding(DS.Space.x5)
-        .frame(width: 340)
+        .padding(DS.Space.x6)
+        .frame(width: 360)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(appName) is blocked until \(untilText)")
     }
 }

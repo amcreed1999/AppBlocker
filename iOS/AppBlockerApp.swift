@@ -7,7 +7,6 @@ struct AppBlockerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)
-                .dsScreen()
                 .task {
                     await model.bootstrap()
                 }

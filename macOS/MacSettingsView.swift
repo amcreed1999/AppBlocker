@@ -2,35 +2,107 @@ import SwiftUI
 import AppKit
 import AppBlockerCore
 
+enum MacSettingsSection: String, CaseIterable, Identifiable, Hashable {
+    case home
+    case apps
+    case websites
+    case schedules
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .apps: "Apps"
+        case .websites: "Websites"
+        case .schedules: "Schedules"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home: "circle.hexagongrid.fill"
+        case .apps: "app.badge"
+        case .websites: "globe"
+        case .schedules: "calendar"
+        }
+    }
+}
+
 struct MacSettingsView: View {
     @Bindable var model: MacAppModel
+    @State private var section: MacSettingsSection = .home
     @State private var appSearch = ""
-    @Environment(\.openWindow) private var openWindow
+
+    private var mood: DSAtmosphereMood {
+        .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DS.Space.x5) {
-                Text("AppBlocker")
-                    .font(DS.Typography.largeTitle)
-
-                StatusHeaderView(
-                    text: model.viewModel.statusHeader,
-                    isProtectionOff: false,
-                    isBlocked: model.viewModel.isBlockedNow()
-                )
-
-                if !model.deniedBrowserNames.isEmpty {
-                    automationDeniedCard
+        NavigationSplitView {
+            List(selection: $section) {
+                ForEach(MacSettingsSection.allCases) { item in
+                    Label(item.title, systemImage: item.systemImage)
+                        .tag(item)
                 }
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+            .listStyle(.sidebar)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    DSAtmosphereBackground(mood: mood)
+                        .ignoresSafeArea()
+                }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .sheet(isPresented: $model.isEditorPresented) {
+            ScheduleEditorView(
+                window: model.editingSchedule,
+                onSave: { model.saveSchedule($0) },
+                onCancel: {
+                    model.isEditorPresented = false
+                    model.editingSchedule = nil
+                }
+            )
+            .frame(width: 440, height: 540)
+        }
+        .onAppear {
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.attach(model: model)
+            }
+        }
+    }
 
+    @ViewBuilder
+    private var detail: some View {
+        switch section {
+        case .home:
+            homePane
+        case .apps:
+            ScrollView {
                 appsSection
-                WebsiteListView(
-                    websites: model.viewModel.blocklist.websites,
-                    draftDomain: $model.draftWebsite,
-                    validationMessage: model.websiteValidationMessage,
-                    onAdd: { model.addDraftWebsite() },
-                    onRemove: { model.removeWebsite($0) }
-                )
+                    .padding(DS.Space.x6)
+            }
+        case .websites:
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.x5) {
+                    if !model.deniedBrowserNames.isEmpty {
+                        automationDeniedCard
+                    }
+                    WebsiteListView(
+                        websites: model.viewModel.blocklist.websites,
+                        draftDomain: $model.draftWebsite,
+                        validationMessage: model.websiteValidationMessage,
+                        onAdd: { model.addDraftWebsite() },
+                        onRemove: { model.removeWebsite($0) }
+                    )
+                }
+                .padding(DS.Space.x6)
+            }
+        case .schedules:
+            ScrollView {
                 ScheduleListView(
                     schedules: model.viewModel.blocklist.schedules,
                     onToggle: { id, enabled in
@@ -48,25 +120,56 @@ struct MacSettingsView: View {
                         model.isEditorPresented = true
                     }
                 )
+                .padding(DS.Space.x6)
             }
-            .padding(DS.Space.x5)
         }
-        .sheet(isPresented: $model.isEditorPresented) {
-            ScheduleEditorView(
-                window: model.editingSchedule,
-                onSave: { model.saveSchedule($0) },
-                onCancel: {
-                    model.isEditorPresented = false
-                    model.editingSchedule = nil
+    }
+
+    private var homePane: some View {
+        ScrollView {
+            VStack(spacing: DS.Space.x8) {
+                StatusHeaderView(
+                    text: model.viewModel.statusHeader,
+                    isProtectionOff: false,
+                    isBlocked: model.viewModel.isBlockedNow()
+                )
+
+                if !model.deniedBrowserNames.isEmpty {
+                    automationDeniedCard
                 }
-            )
-            .frame(width: 420, height: 520)
-        }
-        .onAppear {
-            if let delegate = NSApp.delegate as? AppDelegate {
-                delegate.attach(model: model)
+
+                HStack(spacing: DS.Space.x3) {
+                    quickLink(.apps, count: model.viewModel.blocklist.appTokens.count, noun: "app")
+                    quickLink(.websites, count: model.viewModel.blocklist.websites.count, noun: "site")
+                    quickLink(.schedules, count: model.viewModel.blocklist.schedules.count, noun: "schedule")
+                }
             }
+            .padding(DS.Space.x8)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private func quickLink(_ target: MacSettingsSection, count: Int, noun: String) -> some View {
+        Button {
+            section = target
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.x2) {
+                Image(systemName: target.systemImage)
+                    .foregroundStyle(DSAdaptive.accent)
+                Text(target.title)
+                    .font(DS.Typography.headline)
+                    .foregroundStyle(DSAdaptive.foreground)
+                Text("\(count) \(noun)\(count == 1 ? "" : "s")")
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DSAdaptive.mutedForeground)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(DS.Space.x4)
+        }
+        .buttonStyle(.plain)
+        .dsGlass(cornerRadius: DS.Radius.lg, interactive: true)
+        .accessibilityLabel("\(target.title), \(count) \(noun)\(count == 1 ? "" : "s")")
     }
 
     private var automationDeniedCard: some View {
@@ -88,6 +191,7 @@ struct MacSettingsView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
     }
 
     private var filteredApps: [MacAppInfo] {
@@ -96,7 +200,6 @@ struct MacSettingsView: View {
         })
         let base = model.availableApps
         if appSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            // Show selected apps first, then a short browse list.
             let selected = base.filter { selectedIDs.contains($0.bundleID) }
             let rest = Array(base.filter { !selectedIDs.contains($0.bundleID) }.prefix(40))
             return selected + rest
@@ -108,26 +211,28 @@ struct MacSettingsView: View {
     }
 
     private var appsSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x3) {
-            Text("Blocked apps")
-                .font(DS.Typography.headline)
+        VStack(alignment: .leading, spacing: DS.Space.x4) {
+            DSSectionHeader("Blocked apps", systemImage: "app.badge")
 
             DSInput("Search applications", text: $appSearch)
+                .accessibilityLabel("Search applications")
 
             if model.viewModel.blocklist.appTokens.isEmpty {
                 let hasWebsites = model.viewModel.blocklist.hasSelectedWebsites
-                DSEmptyState(
-                    title: hasWebsites ? "No apps selected" : "Choose apps or websites to block",
-                    message: hasWebsites
-                        ? "Websites are listed below. Blocking only runs during a schedule."
-                        : "Select apps installed on this Mac, or add websites below. Blocking only runs during a schedule.",
-                    systemImage: "app.badge"
-                )
+                DSCard {
+                    DSEmptyState(
+                        title: hasWebsites ? "No apps selected" : "Choose apps or websites to block",
+                        message: hasWebsites
+                            ? "Websites are listed under Websites. Blocking only runs during a schedule."
+                            : "Select apps installed on this Mac, or add websites. Blocking only runs during a schedule.",
+                        systemImage: "app.badge"
+                    )
+                }
             }
 
             DSCard {
-                VStack(alignment: .leading, spacing: DS.Space.x2) {
-                    ForEach(filteredApps) { app in
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(filteredApps.enumerated()), id: \.element.id) { index, app in
                         Toggle(isOn: Binding(
                             get: { model.isSelected(app) },
                             set: { _ in model.toggleApp(app) }
@@ -140,7 +245,11 @@ struct MacSettingsView: View {
                                     .foregroundStyle(DSAdaptive.mutedForeground)
                             }
                         }
-                        .tint(DSAdaptive.primary)
+                        .tint(DSAdaptive.accent)
+                        .padding(.vertical, DS.Space.x2)
+                        if index < filteredApps.count - 1 {
+                            Divider().opacity(0.35)
+                        }
                     }
                 }
             }
@@ -148,29 +257,74 @@ struct MacSettingsView: View {
     }
 }
 
-struct MenuBarContent: View {
+/// Polished menu-bar popover — status orb, next change, Settings.
+struct MenuBarPopoverView: View {
     @Bindable var model: MacAppModel
     @Environment(\.openWindow) private var openWindow
 
+    private var mood: DSAtmosphereMood {
+        .from(isBlocked: model.viewModel.isBlockedNow(), isProtectionOff: false)
+    }
+
     var body: some View {
-        Button(model.viewModel.statusHeader) {}
-            .disabled(true)
-        Divider()
-        Button("Settings…") {
-            openWindow(id: "settings")
-            NSApp.activate(ignoringOtherApps: true)
-            if let delegate = NSApp.delegate as? AppDelegate {
-                delegate.attach(model: model)
+        VStack(spacing: DS.Space.x5) {
+            StatusHeaderView(
+                text: model.viewModel.statusHeader,
+                isProtectionOff: false,
+                isBlocked: model.viewModel.isBlockedNow(),
+                compact: true
+            )
+
+            if !model.deniedBrowserNames.isEmpty {
+                Text("Can’t check \(model.deniedBrowserNames.joined(separator: ", "))")
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DSAdaptive.blocked)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: DS.Space.x2) {
+                Button {
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
+                    if let delegate = NSApp.delegate as? AppDelegate {
+                        delegate.attach(model: model)
+                    }
+                } label: {
+                    Label("Open Settings", systemImage: "gearshape")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, DS.Space.x3)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DSAdaptive.accent)
+
+                Button {
+                    model.viewModel.refreshStatus()
+                    model.recheckForeground()
+                } label: {
+                    Label("Recheck active app", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, DS.Space.x2)
+                }
+                .buttonStyle(.bordered)
+
+                Button(role: .destructive) {
+                    if let delegate = NSApp.delegate as? AppDelegate {
+                        delegate.confirmQuit()
+                    }
+                } label: {
+                    Label("Quit AppBlocker…", systemImage: "xmark.circle")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, DS.Space.x2)
+                }
+                .buttonStyle(.bordered)
             }
         }
-        Button("Recheck active app") {
-            model.viewModel.refreshStatus()
-            model.recheckForeground()
-        }
-        Divider()
-        Button("Quit AppBlocker…") {
+        .padding(DS.Space.x5)
+        .frame(width: 320)
+        .dsScreen(mood: mood)
+        .onAppear {
             if let delegate = NSApp.delegate as? AppDelegate {
-                delegate.confirmQuit()
+                delegate.attach(model: model)
             }
         }
     }

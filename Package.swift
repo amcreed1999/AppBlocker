@@ -35,6 +35,7 @@ let package = Package(
                 ".git",
                 ".build",
                 ".swiftpm",
+                "docs",
             ],
             sources: [
                 "Core",

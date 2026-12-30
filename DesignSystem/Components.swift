@@ -1,5 +1,43 @@
 import SwiftUI
 
+// MARK: - Liquid Glass helpers
+
+/// Applies Liquid Glass when transparency is allowed; falls back to a solid soft surface.
+public struct DSGlassBackground: ViewModifier {
+    public var cornerRadius: CGFloat
+    public var interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    public init(cornerRadius: CGFloat = DS.Radius.lg, interactive: Bool = false) {
+        self.cornerRadius = cornerRadius
+        self.interactive = interactive
+    }
+
+    public func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        Group {
+            if reduceTransparency {
+                content
+                    .background(DSAdaptive.elevated, in: shape)
+                    .overlay { shape.strokeBorder(DSAdaptive.border.opacity(0.6), lineWidth: 1) }
+            } else {
+                content
+                    .glassEffect(
+                        interactive ? .regular.interactive() : .regular,
+                        in: shape
+                    )
+            }
+        }
+    }
+}
+
+public extension View {
+    /// Floating chrome / toolbar-style glass (HIG: prefer glass on chrome, not dense lists).
+    func dsGlass(cornerRadius: CGFloat = DS.Radius.lg, interactive: Bool = false) -> some View {
+        modifier(DSGlassBackground(cornerRadius: cornerRadius, interactive: interactive))
+    }
+}
+
 // MARK: - Button
 
 public enum DSButtonVariant: Sendable {
@@ -24,8 +62,8 @@ public enum DSButtonSize: Sendable {
     var horizontal: CGFloat {
         switch self {
         case .sm: DS.Space.x3
-        case .md: DS.Space.x4
-        case .lg: DS.Space.x5
+        case .md: DS.Space.x5
+        case .lg: DS.Space.x6
         }
     }
 
@@ -43,6 +81,7 @@ public struct DSButton: View {
     private let variant: DSButtonVariant
     private let size: DSButtonSize
     private let action: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     public init(
         _ title: String,
@@ -65,24 +104,35 @@ public struct DSButton: View {
                 .padding(.vertical, size.vertical)
                 .padding(.horizontal, size.horizontal)
         }
-        .buttonStyle(DSButtonStyle(variant: variant))
+        .buttonStyle(DSButtonStyle(variant: variant, reduceTransparency: reduceTransparency))
     }
 }
 
 private struct DSButtonStyle: ButtonStyle {
     let variant: DSButtonVariant
+    let reduceTransparency: Bool
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
         configuration.label
             .foregroundStyle(foreground)
-            .background(background.opacity(configuration.isPressed ? 0.85 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-            .overlay {
-                if variant == .outline {
-                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                        .strokeBorder(DSAdaptive.border, lineWidth: 1)
+            .background {
+                if variant == .primary || variant == .destructive {
+                    shape.fill(background.opacity(configuration.isPressed ? 0.85 : 1))
+                } else if variant == .secondary {
+                    if reduceTransparency {
+                        shape.fill(DSAdaptive.muted)
+                    } else {
+                        shape.fill(.ultraThinMaterial)
+                    }
                 }
             }
+            .overlay {
+                if variant == .outline {
+                    shape.strokeBorder(DSAdaptive.border, lineWidth: 1)
+                }
+            }
+            .clipShape(shape)
     }
 
     private var foreground: Color {
@@ -95,7 +145,7 @@ private struct DSButtonStyle: ButtonStyle {
 
     private var background: Color {
         switch variant {
-        case .primary: DSAdaptive.primary
+        case .primary: DSAdaptive.accent
         case .secondary: DSAdaptive.muted
         case .outline, .ghost: .clear
         case .destructive: DSAdaptive.destructive
@@ -107,21 +157,57 @@ private struct DSButtonStyle: ButtonStyle {
 
 public struct DSCard<Content: View>: View {
     private let content: Content
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
     public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
         content
-            .padding(DS.Space.x4)
+            .padding(DS.Space.x5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DSAdaptive.card)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .strokeBorder(DSAdaptive.border, lineWidth: 1)
+            .background {
+                if reduceTransparency {
+                    shape.fill(DSAdaptive.elevated)
+                } else {
+                    shape.fill(.thinMaterial)
+                    shape.fill(DSAdaptive.card)
+                }
             }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(DSAdaptive.border.opacity(0.55), lineWidth: 1)
+            }
+    }
+}
+
+// MARK: - Section header
+
+public struct DSSectionHeader: View {
+    private let title: String
+    private let systemImage: String?
+
+    public init(_ title: String, systemImage: String? = nil) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    public var body: some View {
+        HStack(spacing: DS.Space.x2) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(DS.Typography.callout)
+                    .foregroundStyle(DSAdaptive.accent)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(DS.Typography.headline)
+                .foregroundStyle(DSAdaptive.foreground)
+            Spacer(minLength: 0)
+        }
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -147,28 +233,27 @@ public struct DSBadge: View {
         Text(text)
             .font(DS.Typography.caption)
             .fontWeight(.semibold)
-            .padding(.horizontal, DS.Space.x2)
-            .padding(.vertical, DS.Space.x1)
+            .padding(.horizontal, DS.Space.x3)
+            .padding(.vertical, DS.Space.x1 + 2)
             .foregroundStyle(foreground)
-            .background(background)
+            .background(background.opacity(0.22))
+            .overlay {
+                Capsule().strokeBorder(foreground.opacity(0.35), lineWidth: 1)
+            }
             .clipShape(Capsule())
+            .accessibilityLabel(text)
     }
 
     private var foreground: Color {
         switch variant {
-        case .neutral: DSAdaptive.foreground
-        case .success, .warning, .danger: .white
-        }
-    }
-
-    private var background: Color {
-        switch variant {
-        case .neutral: DSAdaptive.muted
+        case .neutral: DSAdaptive.mutedForeground
         case .success: DSAdaptive.success
-        case .warning: DSAdaptive.warning
+        case .warning: DSAdaptive.blocked
         case .danger: DSAdaptive.destructive
         }
     }
+
+    private var background: Color { foreground }
 }
 
 // MARK: - Switch row
@@ -197,7 +282,7 @@ public struct DSSwitchRow: View {
                 }
             }
         }
-        .tint(DSAdaptive.primary)
+        .tint(DSAdaptive.accent)
     }
 }
 
@@ -215,13 +300,13 @@ public struct DSInput: View {
     public var body: some View {
         TextField(placeholder, text: $text)
             .font(DS.Typography.body)
-            .padding(.horizontal, DS.Space.x3)
+            .padding(.horizontal, DS.Space.x4)
             .padding(.vertical, DS.Space.x3)
-            .background(DSAdaptive.muted)
+            .background(DSAdaptive.muted.opacity(0.85))
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                    .strokeBorder(DSAdaptive.border, lineWidth: 1)
+                    .strokeBorder(DSAdaptive.border.opacity(0.7), lineWidth: 1)
             }
     }
 }
@@ -242,11 +327,14 @@ public struct DSEmptyState: View {
     public var body: some View {
         VStack(spacing: DS.Space.x3) {
             Image(systemName: systemImage)
-                .font(.system(size: 36, weight: .regular, design: .rounded))
-                .foregroundStyle(DSAdaptive.mutedForeground)
+                .font(.system(size: 34, weight: .regular, design: .rounded))
+                .foregroundStyle(DSAdaptive.accent.opacity(0.85))
+                .symbolRenderingMode(.hierarchical)
+                .accessibilityHidden(true)
             Text(title)
                 .font(DS.Typography.headline)
                 .foregroundStyle(DSAdaptive.foreground)
+                .multilineTextAlignment(.center)
             Text(message)
                 .font(DS.Typography.callout)
                 .foregroundStyle(DSAdaptive.mutedForeground)
@@ -254,6 +342,7 @@ public struct DSEmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(DS.Space.x6)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -269,5 +358,34 @@ public struct DSListRow<Content: View>: View {
     public var body: some View {
         content
             .padding(.vertical, DS.Space.x2)
+    }
+}
+
+// MARK: - Weekday chip
+
+public struct DSDayChip: View {
+    public let label: String
+    public let isSelected: Bool
+    public let action: () -> Void
+
+    public init(_ label: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.label = label
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(DS.Typography.caption)
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, DS.Space.x2 + 2)
+                .foregroundStyle(isSelected ? DSAdaptive.primaryForeground : DSAdaptive.foreground)
+                .background(isSelected ? DSAdaptive.accent : DSAdaptive.muted.opacity(0.9))
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>AppBlocker UI mockups</title>
+<style>
+  :root { color-scheme: dark; --bg:#07080A; --fg:#f5f6f7; --muted:#9aa3ab; --accent:#73DBC0; --amber:#F5B942; --card:rgba(22,24,28,.72); --border:rgba(255,255,255,.08); }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-rounded, system-ui, -apple-system, sans-serif; background:#0b0c0f; color:var(--fg); padding:32px; }
+  h1 { font-size:1.4rem; margin:0 0 8px; }
+  .sub { color:var(--muted); margin-bottom:28px; max-width:52rem; line-height:1.45; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:24px; }
+  .frame { background:#111; border-radius:28px; padding:12px; border:1px solid #222; }
+  .screen {
+    border-radius:22px; min-height:520px; padding:28px 22px; position:relative; overflow:hidden;
+    background:
+      radial-gradient(ellipse 90% 45% at 50% -5%, rgba(115,219,192,.28), transparent 55%),
+      radial-gradient(ellipse 40% 30% at 90% 8%, rgba(245,185,66,.12), transparent 50%),
+      var(--bg);
+  }
+  .screen.blocked {
+    background:
+      radial-gradient(ellipse 90% 45% at 50% -5%, rgba(245,185,66,.28), transparent 55%),
+      var(--bg);
+  }
+  .screen.mac { min-height:360px; }
+  .orb { width:120px; height:120px; margin:12px auto 20px; border-radius:999px; border:3px solid var(--accent); box-shadow:0 0 40px rgba(115,219,192,.4); display:grid; place-items:center; position:relative; }
+  .blocked .orb { border-color:var(--amber); box-shadow:0 0 40px rgba(245,185,66,.4); }
+  .orb::after { content:""; width:64px; height:64px; border-radius:999px; background:radial-gradient(circle, rgba(115,219,192,.35), transparent 70%); }
+  .blocked .orb::after { background:radial-gradient(circle, rgba(245,185,66,.35), transparent 70%); }
+  .badge { display:inline-block; font-size:11px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; padding:5px 10px; border-radius:999px; color:var(--accent); background:rgba(115,219,192,.14); border:1px solid rgba(115,219,192,.35); }
+  .blocked .badge { color:var(--amber); background:rgba(245,185,66,.14); border-color:rgba(245,185,66,.35); }
+  .hero { text-align:center; }
+  .hero h2 { font-size:1.65rem; margin:12px 0 6px; letter-spacing:-.02em; line-height:1.15; }
+  .hero p { color:var(--muted); font-size:.9rem; margin:0; }
+  .card { margin-top:22px; background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; backdrop-filter:blur(12px); }
+  .card h3 { margin:0 0 6px; font-size:.95rem; }
+  .card p { margin:0; color:var(--muted); font-size:.82rem; line-height:1.4; }
+  .label { font-size:.75rem; color:var(--muted); margin:0 0 10px; text-transform:uppercase; letter-spacing:.08em; }
+  .sidebar { display:flex; gap:12px; min-height:300px; }
+  .nav { width:120px; background:rgba(255,255,255,.04); border-radius:14px; padding:12px; font-size:.8rem; }
+  .nav div { padding:8px 10px; border-radius:10px; margin-bottom:4px; color:var(--muted); }
+  .nav .on { background:rgba(115,219,192,.16); color:var(--accent); }
+  .detail { flex:1; }
+</style>
+</head>
+<body>
+  <h1>AppBlocker — UI mockups (Opal-inspired feel, original identity)</h1>
+  <p class="sub">Dark-first calm surfaces, soft mint accent, amber blocking glow, focal status orb, soft glass cards. Not an Opal clone — no gem, logo, or brand copy.</p>
+  <div class="grid">
+    <div>
+      <p class="label">iPhone — Open</p>
+      <div class="frame"><div class="screen">
+        <div class="hero">
+          <div class="orb"></div>
+          <span class="badge">Open</span>
+          <h2>Next block today at 10:00</h2>
+          <p>Blocking only runs during a schedule.</p>
+        </div>
+        <div class="card"><h3>Apps</h3><p>3 apps selected · Changes apply immediately.</p></div>
+        <div class="card"><h3>Websites</h3><p>linkedin.com · reddit.com</p></div>
+      </div></div>
+    </div>
+    <div>
+      <p class="label">iPhone — Blocking</p>
+      <div class="frame"><div class="screen blocked">
+        <div class="hero">
+          <div class="orb"></div>
+          <span class="badge">Blocked</span>
+          <h2>Blocked until 12:00</h2>
+          <p>Distractions stay unavailable until this window ends.</p>
+        </div>
+        <div class="card"><h3>Schedules</h3><p>Morning focus · Weekdays · 10:00–12:00</p></div>
+      </div></div>
+    </div>
+    <div>
+      <p class="label">Mac Settings — Home</p>
+      <div class="frame"><div class="screen mac">
+        <div class="sidebar">
+          <div class="nav">
+            <div class="on">Home</div>
+            <div>Apps</div>
+            <div>Websites</div>
+            <div>Schedules</div>
+          </div>
+          <div class="detail hero">
+            <div class="orb" style="width:88px;height:88px"></div>
+            <span class="badge">Open</span>
+            <h2 style="font-size:1.25rem">Add a schedule to start blocking</h2>
+            <p>Targets are ready. Nothing enforces yet.</p>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <div>
+      <p class="label">In-tab website block page</p>
+      <div class="frame"><div class="screen blocked" style="min-height:360px;display:grid;place-items:center">
+        <div class="hero" style="max-width:16rem">
+          <div class="orb" style="width:88px;height:88px"></div>
+          <span class="badge">Blocked</span>
+          <h2 style="font-size:1.35rem">This site is blocked</h2>
+          <p class="host" style="color:var(--fg);font-weight:650;margin:8px 0">linkedin.com</p>
+          <p>Access returns at <strong style="color:var(--amber)">12:00</strong>.</p>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</body>
+</html>

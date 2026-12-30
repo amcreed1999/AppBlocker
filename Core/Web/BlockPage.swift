@@ -34,39 +34,96 @@ public enum BlockPage: Sendable {
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>Blocked — AppBlocker</title>
           <style>
-            :root { color-scheme: light dark; }
+            :root { color-scheme: dark light; }
+            * { box-sizing: border-box; }
             body {
               margin: 0; min-height: 100vh; display: grid; place-items: center;
-              font-family: ui-rounded, system-ui, -apple-system, sans-serif;
-              background: #f4f4f5; color: #18181b;
+              font-family: ui-rounded, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+              background:
+                radial-gradient(ellipse 80% 50% at 50% -10%, rgba(245, 185, 66, 0.22), transparent 55%),
+                radial-gradient(ellipse 40% 30% at 90% 10%, rgba(115, 219, 192, 0.12), transparent 50%),
+                #07080A;
+              color: #f5f6f7;
             }
-            @media (prefers-color-scheme: dark) {
-              body { background: #18181b; color: #fafafa; }
+            @media (prefers-color-scheme: light) {
+              body {
+                background:
+                  radial-gradient(ellipse 80% 50% at 50% -10%, rgba(245, 185, 66, 0.18), transparent 55%),
+                  #f3f5f7;
+                color: #14161a;
+              }
+              .ring { border-color: rgba(180, 120, 20, 0.55); box-shadow: 0 0 40px rgba(245, 185, 66, 0.25); }
+              .orb-core { background: radial-gradient(circle, rgba(245, 185, 66, 0.35), transparent 70%); }
+              .card {
+                background: rgba(255,255,255,0.72);
+                border-color: rgba(0,0,0,0.08);
+              }
             }
-            main {
-              max-width: 28rem; padding: 2rem; text-align: center;
+            @media (prefers-reduced-motion: reduce) {
+              .ring { animation: none; }
+            }
+            main { max-width: 26rem; padding: 2rem; text-align: center; }
+            .orb {
+              width: 7.5rem; height: 7.5rem; margin: 0 auto 1.5rem;
+              position: relative; display: grid; place-items: center;
+            }
+            .ring {
+              position: absolute; inset: 0;
+              border-radius: 999px;
+              border: 3px solid rgba(245, 185, 66, 0.85);
+              box-shadow: 0 0 48px rgba(245, 185, 66, 0.35);
+              animation: pulse 2.4s ease-in-out infinite;
+            }
+            .orb-core {
+              width: 4.5rem; height: 4.5rem; border-radius: 999px;
+              background: radial-gradient(circle, rgba(245, 185, 66, 0.35), transparent 70%);
+            }
+            @keyframes pulse {
+              0%, 100% { transform: scale(1); opacity: 1; }
+              50% { transform: scale(1.04); opacity: 0.85; }
             }
             .badge {
-              display: inline-block; font-size: 0.75rem; font-weight: 600;
-              letter-spacing: 0.04em; text-transform: uppercase;
-              padding: 0.25rem 0.6rem; border-radius: 999px;
-              background: #f59e0b; color: #111;
+              display: inline-block; font-size: 0.72rem; font-weight: 650;
+              letter-spacing: 0.06em; text-transform: uppercase;
+              padding: 0.3rem 0.75rem; border-radius: 999px;
+              color: #f5b942;
+              background: rgba(245, 185, 66, 0.14);
+              border: 1px solid rgba(245, 185, 66, 0.35);
               margin-bottom: 1rem;
             }
-            h1 { font-size: 1.5rem; margin: 0 0 0.75rem; }
-            p { margin: 0.4rem 0; line-height: 1.45; opacity: 0.85; }
-            .host { font-weight: 600; opacity: 1; }
-            .meta { font-size: 0.85rem; opacity: 0.65; margin-top: 1.25rem; }
+            .card {
+              padding: 1.75rem 1.5rem;
+              border-radius: 1.35rem;
+              background: rgba(20, 22, 26, 0.55);
+              border: 1px solid rgba(255,255,255,0.08);
+              backdrop-filter: blur(16px);
+              -webkit-backdrop-filter: blur(16px);
+            }
+            h1 {
+              font-size: clamp(1.5rem, 4vw, 1.85rem);
+              font-weight: 700; letter-spacing: -0.02em;
+              margin: 0 0 0.65rem; line-height: 1.15;
+            }
+            p { margin: 0.45rem 0; line-height: 1.5; opacity: 0.82; font-size: 0.98rem; }
+            .host { font-weight: 650; opacity: 1; font-size: 1.05rem; }
+            .until strong { color: #f5b942; font-weight: 650; }
+            .meta { font-size: 0.78rem; opacity: 0.4; margin-top: 1.4rem; }
           </style>
         </head>
         <body data-appblocker="\(marker)">
           <main>
-            <div class="badge">Blocked</div>
-            <h1>This site is blocked</h1>
-            <p class="host">\(host)</p>
-            <p>Access returns at <strong>\(until)</strong>.</p>
-            <p>Other tabs stay open. AppBlocker did not quit your browser.</p>
-            <p class="meta">\(marker)</p>
+            <div class="orb" aria-hidden="true">
+              <div class="ring"></div>
+              <div class="orb-core"></div>
+            </div>
+            <div class="card">
+              <div class="badge">Blocked</div>
+              <h1>This site is blocked</h1>
+              <p class="host">\(host)</p>
+              <p class="until">Access returns at <strong>\(until)</strong>.</p>
+              <p>Other tabs stay open. AppBlocker did not quit your browser.</p>
+              <p class="meta">\(marker)</p>
+            </div>
           </main>
         </body>
         </html>

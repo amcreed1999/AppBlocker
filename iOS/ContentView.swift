@@ -5,20 +5,24 @@ import AppBlockerCore
 struct ContentView: View {
     @Bindable var model: AppModel
 
+    private var mood: DSAtmosphereMood {
+        .from(
+            isBlocked: model.viewModel.isBlockedNow(),
+            isProtectionOff: !model.viewModel.authorizationOK
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.x5) {
-                    Text("AppBlocker")
-                        .font(DS.Typography.largeTitle)
-                        .accessibilityAddTraits(.isHeader)
-
+                VStack(alignment: .leading, spacing: DS.Space.x8) {
                     StatusHeaderView(
                         text: model.viewModel.statusHeader,
                         isProtectionOff: !model.viewModel.authorizationOK,
                         isBlocked: model.viewModel.isBlockedNow(),
                         onRestoreProtection: { model.restoreProtection() }
                     )
+                    .padding(.top, DS.Space.x2)
 
                     appsSection
                     WebsiteListView(
@@ -48,12 +52,21 @@ struct ContentView: View {
                         }
                     )
                 }
-                .padding(DS.Space.x4)
+                .padding(.horizontal, DS.Space.x5)
+                .padding(.bottom, DS.Space.x10)
             }
-            .navigationTitle("Distractions")
-            #if os(iOS)
+            .navigationTitle("AppBlocker")
             .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        model.isPickerPresented = true
+                    } label: {
+                        Image(systemName: "plus.app")
+                    }
+                    .accessibilityLabel("Choose apps and websites")
+                }
+            }
             .familyActivityPicker(
                 isPresented: $model.isPickerPresented,
                 selection: $model.selection
@@ -70,20 +83,28 @@ struct ContentView: View {
                         model.editingSchedule = nil
                     }
                 )
+                .presentationDetents([.medium, .large])
             }
         }
+        .dsScreen(mood: mood)
     }
 
     private var appsSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x3) {
+        VStack(alignment: .leading, spacing: DS.Space.x4) {
             HStack {
-                Text("Blocked apps")
-                    .font(DS.Typography.headline)
-                Spacer()
-                DSButton("Choose apps", variant: .secondary, size: .sm) {
+                DSSectionHeader("Apps", systemImage: "app.badge")
+                Spacer(minLength: DS.Space.x2)
+                Button {
                     model.isPickerPresented = true
+                } label: {
+                    Label("Choose", systemImage: "plus.circle")
+                        .font(DS.Typography.caption)
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, DS.Space.x3)
+                        .padding(.vertical, DS.Space.x2)
                 }
-                .frame(width: 140)
+                .dsGlass(cornerRadius: DS.Radius.full, interactive: true)
+                .accessibilityLabel("Choose apps")
             }
 
             DSCard {
@@ -103,8 +124,9 @@ struct ContentView: View {
                     )
                 } else {
                     VStack(alignment: .leading, spacing: DS.Space.x2) {
-                        Text(selectionSummary)
+                        Label(selectionSummary, systemImage: "checkmark.shield.fill")
                             .font(DS.Typography.body)
+                            .foregroundStyle(DSAdaptive.foreground)
                         Text("Changes apply immediately.")
                             .font(DS.Typography.caption)
                             .foregroundStyle(DSAdaptive.mutedForeground)

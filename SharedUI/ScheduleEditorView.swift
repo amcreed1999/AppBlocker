@@ -4,20 +4,20 @@ import AppBlockerCore
 public struct ScheduleEditorView: View {
     @State private var name: String
     @State private var selectedDays: Set<Weekday>
-    @State private var startHour: Int
-    @State private var startMinute: Int
-    @State private var endHour: Int
-    @State private var endMinute: Int
+    @State private var startDate: Date
+    @State private var endDate: Date
     @State private var validationMessage: String?
 
     private let existingID: UUID?
     private let onSave: (ScheduleWindow) -> Void
     private let onCancel: () -> Void
+    private let calendar: Calendar
 
     public init(
         window: ScheduleWindow?,
         onSave: @escaping (ScheduleWindow) -> Void,
-        onCancel: @escaping () -> Void
+        onCancel: @escaping () -> Void,
+        calendar: Calendar = .current
     ) {
         let seed = window ?? ScheduleWindow(
             weekdays: Weekday.weekdays,
@@ -27,116 +27,94 @@ public struct ScheduleEditorView: View {
         self.existingID = window?.id
         self.onSave = onSave
         self.onCancel = onCancel
+        self.calendar = calendar
         _name = State(initialValue: seed.name)
         _selectedDays = State(initialValue: seed.weekdays)
-        _startHour = State(initialValue: seed.start.hour)
-        _startMinute = State(initialValue: seed.start.minute)
-        _endHour = State(initialValue: seed.end.hour)
-        _endMinute = State(initialValue: seed.end.minute)
+        _startDate = State(initialValue: Self.date(from: seed.start, calendar: calendar))
+        _endDate = State(initialValue: Self.date(from: seed.end, calendar: calendar))
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x4) {
-            Text(existingID == nil ? "New schedule" : "Edit schedule")
-                .font(DS.Typography.title)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Morning focus", text: $name)
+                } header: {
+                    Text("Name")
+                }
 
-            VStack(alignment: .leading, spacing: DS.Space.x2) {
-                Text("Name")
-                    .font(DS.Typography.caption)
-                    .foregroundStyle(DSAdaptive.mutedForeground)
-                DSInput("Morning", text: $name)
-            }
+                Section {
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: DS.Space.x2), count: 4),
+                        spacing: DS.Space.x2
+                    ) {
+                        ForEach(Weekday.allCases, id: \.self) { day in
+                            DSDayChip(day.shortName, isSelected: selectedDays.contains(day)) {
+                                if selectedDays.contains(day) {
+                                    selectedDays.remove(day)
+                                } else {
+                                    selectedDays.insert(day)
+                                }
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: DS.Space.x3, leading: DS.Space.x4, bottom: DS.Space.x3, trailing: DS.Space.x4))
+                    .listRowBackground(Color.clear)
+                } header: {
+                    Text("Days")
+                }
 
-            VStack(alignment: .leading, spacing: DS.Space.x2) {
-                Text("Days")
-                    .font(DS.Typography.caption)
-                    .foregroundStyle(DSAdaptive.mutedForeground)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: DS.Space.x2) {
-                    ForEach(Weekday.allCases, id: \.self) { day in
-                        dayChip(day)
+                Section {
+                    DatePicker("Starts", selection: $startDate, displayedComponents: .hourAndMinute)
+                    DatePicker("Ends", selection: $endDate, displayedComponents: .hourAndMinute)
+                } header: {
+                    Text("Time")
+                } footer: {
+                    Text(overnightHint)
+                }
+
+                if let validationMessage {
+                    Section {
+                        Text(validationMessage)
+                            .font(DS.Typography.callout)
+                            .foregroundStyle(DSAdaptive.destructive)
                     }
                 }
             }
-
-            HStack(spacing: DS.Space.x4) {
-                timePicker(title: "Start", hour: $startHour, minute: $startMinute)
-                timePicker(title: "End", hour: $endHour, minute: $endMinute)
-            }
-
-            Text("Start is inclusive and end is exclusive. If end is earlier than start, the window continues overnight.")
-                .font(DS.Typography.caption)
-                .foregroundStyle(DSAdaptive.mutedForeground)
-
-            if let validationMessage {
-                Text(validationMessage)
-                    .font(DS.Typography.caption)
-                    .foregroundStyle(DSAdaptive.destructive)
-            }
-
-            HStack {
-                DSButton("Cancel", variant: .ghost, action: onCancel)
-                DSButton("Save", variant: .primary, action: save)
+            .navigationTitle(existingID == nil ? "New schedule" : "Edit schedule")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .fontWeight(.semibold)
+                }
             }
         }
-        .padding(DS.Space.x4)
-        .dsScreen()
     }
 
-    private func dayChip(_ day: Weekday) -> some View {
-        let selected = selectedDays.contains(day)
-        return Button {
-            if selected {
-                selectedDays.remove(day)
-            } else {
-                selectedDays.insert(day)
-            }
-        } label: {
-            Text(day.shortName)
-                .font(DS.Typography.caption)
-                .fontWeight(.semibold)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DS.Space.x2)
-                .foregroundStyle(selected ? DSAdaptive.primaryForeground : DSAdaptive.foreground)
-                .background(selected ? DSAdaptive.primary : DSAdaptive.muted)
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous))
+    private var overnightHint: String {
+        let start = timeOfDay(from: startDate)
+        let end = timeOfDay(from: endDate)
+        if end.hour < start.hour || (end.hour == start.hour && end.minute < start.minute) {
+            return "End is earlier than start — this window continues overnight into the next day. Start is inclusive; end is exclusive."
         }
-        .buttonStyle(.plain)
-    }
-
-    private func timePicker(title: String, hour: Binding<Int>, minute: Binding<Int>) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.x2) {
-            Text(title)
-                .font(DS.Typography.caption)
-                .foregroundStyle(DSAdaptive.mutedForeground)
-            HStack {
-                Picker("Hour", selection: hour) {
-                    ForEach(0..<24, id: \.self) { value in
-                        Text(String(format: "%02d", value)).tag(value)
-                    }
-                }
-                .labelsHidden()
-                Text(":")
-                Picker("Minute", selection: minute) {
-                    ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { value in
-                        Text(String(format: "%02d", value)).tag(value)
-                    }
-                }
-                .labelsHidden()
-            }
-            .padding(DS.Space.x2)
-            .background(DSAdaptive.muted)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        return "Start is inclusive and end is exclusive. If end is earlier than start, the window continues overnight."
     }
 
     private func save() {
+        let start = timeOfDay(from: startDate)
+        let end = timeOfDay(from: endDate)
         let window = ScheduleWindow(
             id: existingID ?? UUID(),
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             weekdays: selectedDays,
-            start: TimeOfDay(hour: startHour, minute: startMinute),
-            end: TimeOfDay(hour: endHour, minute: endMinute),
+            start: start,
+            end: end,
             isEnabled: true
         )
         switch ScheduleValidator.validate(window) {
@@ -148,5 +126,22 @@ public struct ScheduleEditorView: View {
             validationMessage = nil
             onSave(window)
         }
+    }
+
+    private func timeOfDay(from date: Date) -> TimeOfDay {
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        let minute = comps.minute ?? 0
+        // Snap to 5-minute grid for stable schedule storage.
+        let snapped = (minute / 5) * 5
+        return TimeOfDay(hour: comps.hour ?? 0, minute: snapped)
+    }
+
+    private static func date(from time: TimeOfDay, calendar: Calendar) -> Date {
+        calendar.date(
+            bySettingHour: time.hour,
+            minute: time.minute,
+            second: 0,
+            of: calendar.startOfDay(for: Date())
+        ) ?? Date()
     }
 }

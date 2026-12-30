@@ -23,49 +23,59 @@ public struct ScheduleListView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.x3) {
+        VStack(alignment: .leading, spacing: DS.Space.x4) {
             HStack {
-                Text("Schedules")
-                    .font(DS.Typography.headline)
-                Spacer()
-                DSButton("Add", variant: .secondary, size: .sm, action: onAdd)
-                    .frame(width: 88)
+                DSSectionHeader("Schedules", systemImage: "calendar")
+                Spacer(minLength: DS.Space.x2)
+                Button(action: onAdd) {
+                    Label("Add", systemImage: "plus")
+                        .font(DS.Typography.caption)
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, DS.Space.x3)
+                        .padding(.vertical, DS.Space.x2)
+                }
+                .dsGlass(cornerRadius: DS.Radius.full, interactive: true)
+                .accessibilityLabel("Add schedule")
             }
 
             if schedules.isEmpty {
-                DSEmptyState(
-                    title: "No schedules yet",
-                    message: "Add a recurring window such as weekdays 10:00–12:00.",
-                    systemImage: "calendar"
-                )
+                DSCard {
+                    DSEmptyState(
+                        title: "No schedules yet",
+                        message: "Add a recurring window such as weekdays 10:00–12:00. Blocking only runs during a schedule.",
+                        systemImage: "calendar.badge.plus"
+                    )
+                }
             } else {
                 ForEach(schedules) { window in
                     DSCard {
-                        VStack(alignment: .leading, spacing: DS.Space.x2) {
-                            HStack {
-                                Text(window.name.isEmpty ? "Untitled" : window.name)
-                                    .font(DS.Typography.headline)
+                        VStack(alignment: .leading, spacing: DS.Space.x3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(window.name.isEmpty ? "Untitled" : window.name)
+                                        .font(DS.Typography.headline)
+                                    Text("\(window.daySummary) · \(window.timeSummary)")
+                                        .font(DS.Typography.callout)
+                                        .foregroundStyle(DSAdaptive.mutedForeground)
+                                }
                                 Spacer()
                                 Toggle(
-                                    "",
+                                    "Enabled",
                                     isOn: Binding(
                                         get: { window.isEnabled },
                                         set: { onToggle(window.id, $0) }
                                     )
                                 )
                                 .labelsHidden()
-                                .tint(DSAdaptive.primary)
+                                .tint(DSAdaptive.accent)
+                                .accessibilityLabel("Enable \(window.name.isEmpty ? "schedule" : window.name)")
                             }
-                            Text("\(window.daySummary) · \(window.timeSummary)")
-                                .font(DS.Typography.callout)
-                                .foregroundStyle(DSAdaptive.mutedForeground)
+
                             HStack(spacing: DS.Space.x2) {
-                                DSButton("Edit", variant: .outline, size: .sm) {
-                                    onEdit(window)
-                                }
-                                DSButton("Delete", variant: .ghost, size: .sm) {
-                                    onDelete(window.id)
-                                }
+                                Button("Edit") { onEdit(window) }
+                                    .buttonStyle(.bordered)
+                                Button("Delete", role: .destructive) { onDelete(window.id) }
+                                    .buttonStyle(.bordered)
                             }
                         }
                     }
