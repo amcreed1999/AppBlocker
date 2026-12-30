@@ -18,6 +18,18 @@ final class MacAppModel {
     /// Display names of browsers that denied Apple Events automation.
     var deniedBrowserNames: [String] = []
 
+    // Focus session composer
+    var sessionPresetMinutes: Int? = 25
+    var sessionCustomMinutes: Int = 25
+    var sessionStrictness: FocusStrictness = .flexible
+    var sessionMaxBreaks: Int = 2
+    var sessionBreakMinutes: Int = 5
+    var activeFocusSession: FocusSessionSnapshot?
+    var sessionClock: Date = .now
+    var sessionErrorMessage: String?
+    /// Fixed-width menu bar countdown (`HH:MM:SS`) while a session is active.
+    var menuBarCountdownText: String?
+
     /// Stable template SF Symbol for the menu bar status item (monochrome).
     /// Do not swap symbols — width changes make the menu bar jump.
     static let menuBarSymbolName = "shield.fill"
@@ -28,6 +40,8 @@ final class MacAppModel {
     /// Debounce: last blocked source URL we already rewrote per browser bundle ID.
     @ObservationIgnored private var lastRewrittenSourceURLByBrowser: [String: String] = [:]
     @ObservationIgnored private var websiteCheckInFlight = false
+    @ObservationIgnored private let focus = FocusSessionMacController.shared
+    @ObservationIgnored private var sessionTickTask: Task<Void, Never>?
 
     init() {
         let store: any BlocklistStoring
@@ -40,18 +54,129 @@ final class MacAppModel {
         refreshInstalledApps()
     }
 
+    var hasBlockTargets: Bool {
+        viewModel.blocklist.hasSelectedApps || viewModel.blocklist.hasSelectedWebsites
+    }
+
+    var isFocusSessionActive: Bool {
+        activeFocusSession?.isActive == true
+    }
+
+    /// Schedule window OR active focusing session should block.
+    var isBlockedNowIncludingSession: Bool {
+        if focus.shouldEnforceSessionBlocks { return true }
+        if isFocusSessionActive, activeFocusSession?.phase == .onBreak { return false }
+        return viewModel.isBlockedNow()
+    }
+
     func start() {
         viewModel.authorizationOK = true
         viewModel.start()
+        focus.onChange { [weak self] in
+            self?.refreshFocusSession()
+            self?.recheckForeground()
+        }
+        refreshFocusSession()
         startBrowserPolling()
+        startSessionTicker()
         recheckForeground()
     }
 
     func stop() {
         browserPollTask?.cancel()
         browserPollTask = nil
+        sessionTickTask?.cancel()
+        sessionTickTask = nil
         viewModel.stop()
         noticeController.hide()
+    }
+
+    func refreshFocusSession() {
+        activeFocusSession = focus.refresh()
+        sessionClock = .now
+        let nextCountdown = focus.menuBarCountdown(now: sessionClock)
+        // Equality-gated so Observation does not churn the MenuBarExtra label.
+        if nextCountdown != menuBarCountdownText {
+            menuBarCountdownText = nextCountdown
+        }
+    }
+
+    func startFocusSession() {
+        sessionErrorMessage = nil
+        let minutes = sessionPresetMinutes ?? sessionCustomMinutes
+        let config = FocusSessionConfig(
+            plannedDurationSeconds: max(1, minutes) * 60,
+            strictness: sessionStrictness,
+            maxBreaks: sessionMaxBreaks,
+            breakDurationSeconds: sessionBreakMinutes * 60
+        )
+        do {
+            try focus.start(config: config)
+            refreshFocusSession()
+            recheckForeground()
+        } catch {
+            sessionErrorMessage = "Couldn’t start the session."
+        }
+    }
+
+    func startQuickSession(minutes: Int = 25) {
+        sessionPresetMinutes = minutes
+        sessionCustomMinutes = minutes
+        sessionStrictness = .flexible
+        startFocusSession()
+    }
+
+    func takeFocusBreak() {
+        do {
+            try focus.takeBreak()
+            refreshFocusSession()
+            recheckForeground()
+        } catch {
+            sessionErrorMessage = "No breaks left for this session."
+        }
+    }
+
+    func endFocusFlexible() {
+        do {
+            try focus.endFlexible()
+            refreshFocusSession()
+            recheckForeground()
+        } catch {
+            sessionErrorMessage = "Couldn’t end the session."
+        }
+    }
+
+    func beginDeliberateEnd() {
+        try? focus.beginDeliberateWait()
+        refreshFocusSession()
+    }
+
+    func cancelDeliberateEnd() {
+        try? focus.cancelDeliberateWait()
+        refreshFocusSession()
+    }
+
+    func confirmDeliberateEnd(phrase: String) {
+        do {
+            try focus.confirmDeliberate(phrase: phrase)
+            refreshFocusSession()
+            recheckForeground()
+        } catch FocusSessionError.confirmationPhraseMismatch {
+            sessionErrorMessage = "Phrase didn’t match. Type “end focus”."
+        } catch {
+            sessionErrorMessage = "Couldn’t end the session yet."
+        }
+    }
+
+    private func startSessionTicker() {
+        sessionTickTask?.cancel()
+        sessionTickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                self.refreshFocusSession()
+            }
+        }
     }
 
     func refreshInstalledApps() {
@@ -167,7 +292,7 @@ final class MacAppModel {
     }
 
     func handleForegroundApp(bundleID: String?, localizedName: String?) {
-        guard viewModel.isBlockedNow(),
+        guard isBlockedNowIncludingSession,
               let bundleID,
               bundleID != AppConstants.macBundleID
         else {
@@ -243,7 +368,19 @@ final class MacAppModel {
                 }
 
                 let host = BlockedDomain.host(fromURLString: urlSnapshot) ?? urlSnapshot
-                let blockURL = BlockPage.dataURL(blockedHost: host, untilText: untilText)
+                let calm = self.activeFocusSession.map { AppConstants.calmLine(for: $0.id) }
+                let canBreak = self.activeFocusSession.map {
+                    FocusSessionEngine().canStartBreak($0, now: self.sessionClock)
+                } ?? false
+                if self.focus.shouldEnforceSessionBlocks {
+                    self.focus.recordBlockAttempt()
+                }
+                let blockURL = BlockPage.dataURL(
+                    blockedHost: host,
+                    untilText: untilText,
+                    calmLine: calm,
+                    showTakeBreak: canBreak
+                )
                 let nav = await self.browserReader.navigateActiveTab(bundleID: bundleID, to: blockURL)
                 let deniedAfter = await self.browserReader.deniedBrowserNames()
                 self.setDeniedBrowserNames(deniedAfter)
@@ -275,7 +412,7 @@ final class MacAppModel {
                 try? await Task.sleep(for: .seconds(2.0))
                 guard let self else { return }
                 // Only poll while a schedule is active and websites are configured.
-                guard self.viewModel.isBlockedNow(),
+                guard self.isBlockedNowIncludingSession,
                       self.viewModel.blocklist.hasSelectedWebsites
                 else { continue }
                 let frontID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -299,11 +436,23 @@ final class MacAppModel {
             showBlockNotice = true
         }
         let untilText = untilTextNow()
+        if focus.shouldEnforceSessionBlocks {
+            focus.recordBlockAttempt()
+        }
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             // hide() keeps windows and unsaved documents; it does not force-quit.
             _ = running.hide()
         }
-        noticeController.show(appName: name, untilText: untilText)
+        let canBreak = activeFocusSession.map { FocusSessionEngine().canStartBreak($0, now: sessionClock) } ?? false
+        noticeController.show(
+            appName: name,
+            untilText: untilText,
+            calmLine: activeFocusSession.map { AppConstants.calmLine(for: $0.id) },
+            canTakeBreak: canBreak,
+            onTakeBreak: { [weak self] in
+                self?.takeFocusBreak()
+            }
+        )
     }
 
     private func dismissNotice() {
@@ -321,6 +470,9 @@ final class MacAppModel {
     }
 
     private func untilTextNow() -> String {
+        if let session = activeFocusSession, session.isActive {
+            return session.countdownLabel(now: sessionClock)
+        }
         if case .blocked(let until) = viewModel.status {
             let formatter = DateFormatter()
             formatter.timeStyle = .short

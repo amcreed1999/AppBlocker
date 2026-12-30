@@ -52,13 +52,20 @@ let project = Project(
                         "UIInterfaceOrientationPortrait",
                     ],
                     "NSFamilyControlsUsageDescription":
-                        "AppBlocker uses Screen Time controls to block the apps and websites you choose during scheduled windows. Everything stays on this iPhone.",
+                        "AppBlocker uses Screen Time controls to block the apps and websites you choose during scheduled windows and focus sessions. Everything stays on this iPhone.",
+                    "CFBundleURLTypes": [
+                        [
+                            "CFBundleURLName": "AppBlocker",
+                            "CFBundleURLSchemes": ["appblocker"],
+                        ],
+                    ],
                 ]
             ),
             sources: [
                 "iOS/**/*.swift",
                 "SharedUI/**/*.swift",
                 "DesignSystem/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
             ],
             resources: [
                 "iOS/Resources/**",
@@ -67,6 +74,8 @@ let project = Project(
             dependencies: [
                 .target(name: "AppBlockerCore"),
                 .target(name: "AppBlockerDeviceActivityMonitor"),
+                .target(name: "AppBlockerShieldConfiguration"),
+                .target(name: "AppBlockerShieldAction"),
             ],
             settings: .settings(
                 base: [
@@ -86,8 +95,52 @@ let project = Project(
             infoPlist: .file(path: "DeviceActivityMonitorExtension/Info.plist"),
             sources: [
                 "DeviceActivityMonitorExtension/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
             ],
             entitlements: "DeviceActivityMonitorExtension/AppBlockerDeviceActivityMonitor.entitlements",
+            dependencies: [
+                .target(name: "AppBlockerCore"),
+            ],
+            settings: .settings(
+                base: [
+                    "SWIFT_VERSION": "6.0",
+                    "APPLICATION_EXTENSION_API_ONLY": "YES",
+                ]
+            )
+        ),
+        .target(
+            name: "AppBlockerShieldConfiguration",
+            destinations: [.iPhone, .iPad],
+            product: .appExtension,
+            bundleId: "com.amcreed.AppBlocker.ShieldConfiguration",
+            deploymentTargets: .iOS(deploymentiOS),
+            infoPlist: .file(path: "ShieldConfigurationExtension/Info.plist"),
+            sources: [
+                "ShieldConfigurationExtension/**/*.swift",
+            ],
+            entitlements: "ShieldConfigurationExtension/AppBlockerShieldConfiguration.entitlements",
+            dependencies: [
+                .target(name: "AppBlockerCore"),
+            ],
+            settings: .settings(
+                base: [
+                    "SWIFT_VERSION": "6.0",
+                    "APPLICATION_EXTENSION_API_ONLY": "YES",
+                ]
+            )
+        ),
+        .target(
+            name: "AppBlockerShieldAction",
+            destinations: [.iPhone, .iPad],
+            product: .appExtension,
+            bundleId: "com.amcreed.AppBlocker.ShieldAction",
+            deploymentTargets: .iOS(deploymentiOS),
+            infoPlist: .file(path: "ShieldActionExtension/Info.plist"),
+            sources: [
+                "ShieldActionExtension/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
+            ],
+            entitlements: "ShieldActionExtension/AppBlockerShieldAction.entitlements",
             dependencies: [
                 .target(name: "AppBlockerCore"),
             ],
@@ -111,6 +164,12 @@ let project = Project(
                     "NSPrincipalClass": "NSApplication",
                     "NSAppleEventsUsageDescription":
                         "AppBlocker reads the active browser tab URL during a scheduled block so it can redirect you away from sites on your blocklist. Tabs are never closed and browsers are never quit.",
+                    "CFBundleURLTypes": [
+                        [
+                            "CFBundleURLName": "AppBlocker",
+                            "CFBundleURLSchemes": ["appblocker"],
+                        ],
+                    ],
                 ]
             ),
             sources: [
