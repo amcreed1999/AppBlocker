@@ -65,6 +65,7 @@ let project = Project(
                 "iOS/**/*.swift",
                 "SharedUI/**/*.swift",
                 "DesignSystem/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
             ],
             resources: [
                 "iOS/Resources/**",
@@ -94,6 +95,7 @@ let project = Project(
             infoPlist: .file(path: "DeviceActivityMonitorExtension/Info.plist"),
             sources: [
                 "DeviceActivityMonitorExtension/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
             ],
             entitlements: "DeviceActivityMonitorExtension/AppBlockerDeviceActivityMonitor.entitlements",
             dependencies: [
@@ -136,6 +138,7 @@ let project = Project(
             infoPlist: .file(path: "ShieldActionExtension/Info.plist"),
             sources: [
                 "ShieldActionExtension/**/*.swift",
+                "SharedDeviceActivity/**/*.swift",
             ],
             entitlements: "ShieldActionExtension/AppBlockerShieldAction.entitlements",
             dependencies: [

@@ -24,6 +24,38 @@ public enum FocusSessionError: Error, Sendable, Equatable {
     case earlyEndWaitIncomplete
     case confirmationPhraseMismatch
     case invalidDuration
+    /// DeviceActivityCenter rejected the schedule (or registration failed).
+    case deviceActivityScheduleFailed
+
+    /// Short copy suitable for in-app banners.
+    public var userMessage: String {
+        switch self {
+        case .noActiveSession:
+            return "No focus session is running."
+        case .sessionAlreadyActive:
+            return "A focus session is already running."
+        case .breaksNotAllowed:
+            return "Breaks aren’t available in Locked mode."
+        case .noBreaksRemaining:
+            return "No breaks left for this session."
+        case .alreadyOnBreak:
+            return "You’re already on a break."
+        case .notOnBreak:
+            return "You’re not on a break."
+        case .earlyEndNotAllowed:
+            return "This session can’t end early."
+        case .earlyEndWaitRequired:
+            return "Wait, then confirm to end early."
+        case .earlyEndWaitIncomplete:
+            return "Wait for the countdown to finish."
+        case .confirmationPhraseMismatch:
+            return "Phrase didn’t match. Type “end focus”."
+        case .invalidDuration:
+            return "Choose a session of at least one minute."
+        case .deviceActivityScheduleFailed:
+            return "Couldn’t schedule Screen Time monitoring. Try again."
+        }
+    }
 }
 
 /// Pure state machine for focus sessions. Platform code persists snapshots and applies shields.

@@ -107,16 +107,32 @@ final class AppBlockerMonitor: DeviceActivityMonitor {
         }
     }
 
+    /// Fallback for older builds that only wrote a pending flag. Prefer ShieldAction
+    /// starting the break itself (state + schedule + clear shields).
     private func consumePendingBreakRequest() {
         guard let defaults = UserDefaults(suiteName: AppConstants.appGroupID),
               defaults.bool(forKey: AppConstants.pendingFocusBreakRequestKey)
         else { return }
         defaults.set(false, forKey: AppConstants.pendingFocusBreakRequestKey)
         let sessionStore = FocusSessionStore(defaults: defaults)
-        guard var session = sessionStore.loadActive(), session.isActive else { return }
+        guard let session = sessionStore.loadActive(), session.isActive else { return }
         let now = Date()
-        if let updated = try? sessionEngine.apply(.startBreak, to: session, now: now) {
+        guard sessionEngine.canStartBreak(session, now: now),
+              let updated = try? sessionEngine.apply(.startBreak, to: session, now: now),
+              let breakEnd = updated.breakEndsAt
+        else { return }
+
+        do {
+            try FocusSessionActivityRegistration.registerBreak(
+                endingAt: breakEnd,
+                now: now,
+                center: DeviceActivityCenter()
+            )
             sessionStore.replaceActive(updated)
+            clear()
+        } catch {
+            // Leave the focusing session unchanged if scheduling fails.
+            _ = error
         }
     }
 

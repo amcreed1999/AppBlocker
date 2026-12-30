@@ -99,8 +99,10 @@ final class AppModel {
             )
             refreshFocusSession()
             applyEnforcement()
+        } catch let error as FocusSessionError {
+            sessionErrorMessage = error.userMessage
         } catch {
-            sessionErrorMessage = "Couldn’t start the session. Try again."
+            sessionErrorMessage = FocusSessionError.deviceActivityScheduleFailed.userMessage
         }
     }
 
@@ -112,8 +114,10 @@ final class AppModel {
             )
             refreshFocusSession()
             applyEnforcement()
+        } catch let error as FocusSessionError {
+            sessionErrorMessage = error.userMessage
         } catch {
-            sessionErrorMessage = "No breaks left for this session."
+            sessionErrorMessage = FocusSessionError.deviceActivityScheduleFailed.userMessage
         }
     }
 

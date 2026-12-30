@@ -1,13 +1,19 @@
 import ManagedSettings
+import DeviceActivity
 import Foundation
 import AppBlockerCore
 
 /// Handles taps on shield buttons. Can only return limited responses
-/// (`.close` / `.defer` / `.none`); break requests are written to the App Group
-/// for the main app / DeviceActivityMonitor to apply.
+/// (`.close` / `.defer` / `.none`).
+///
+/// Primary button starts a break immediately: updates App Group session state,
+/// clears ManagedSettings shields, and registers a (padded) DeviceActivity
+/// interval so `intervalDidEnd` re-applies blocks when the break finishes.
 @objc(AppBlockerShieldAction)
 final class AppBlockerShieldAction: ShieldActionDelegate {
     private let engine = FocusSessionEngine()
+    private let settingsStore = ManagedSettingsStore()
+    private let activityCenter = DeviceActivityCenter()
 
     override func handle(
         action: ShieldAction,
@@ -41,9 +47,9 @@ final class AppBlockerShieldAction: ShieldActionDelegate {
 
         switch action {
         case .primaryButtonPressed:
-            requestBreak()
-            // Defer keeps the system from immediately re-showing; monitor clears shields.
-            completionHandler(.defer)
+            let started = startBreakNow()
+            // `.defer` avoids an immediate re-shield while we clear settings.
+            completionHandler(started ? .defer : .close)
         case .secondaryButtonPressed:
             completionHandler(.close)
         @unknown default:
@@ -51,14 +57,47 @@ final class AppBlockerShieldAction: ShieldActionDelegate {
         }
     }
 
-    private func requestBreak() {
-        guard let defaults = UserDefaults(suiteName: AppConstants.appGroupID) else { return }
+    /// Returns true when a break was successfully started (state + schedule + shields).
+    @discardableResult
+    private func startBreakNow() -> Bool {
+        guard let defaults = UserDefaults(suiteName: AppConstants.appGroupID) else { return false }
         let store = FocusSessionStore(defaults: defaults)
-        guard let session = store.reconcileAndPersist(now: Date()),
-              engine.canStartBreak(session, now: Date())
-        else { return }
-        defaults.set(true, forKey: AppConstants.pendingFocusBreakRequestKey)
+        let now = Date()
+        guard let session = store.reconcileAndPersist(now: now) else { return false }
+        // Locked / exhausted breaks — do not mutate state.
+        guard engine.canStartBreak(session, now: now) else { return false }
+
+        guard let next = try? engine.apply(.startBreak, to: session, now: now),
+              let breakEnd = next.breakEndsAt
+        else { return false }
+
+        // Schedule before persisting so a DeviceActivity rejection cannot
+        // consume a break slot without an automatic re-block.
+        do {
+            try FocusSessionActivityRegistration.registerBreak(
+                endingAt: breakEnd,
+                now: now,
+                center: activityCenter
+            )
+        } catch {
+            return false
+        }
+
+        store.replaceActive(next)
         defaults.set(Date().timeIntervalSince1970, forKey: AppConstants.focusSessionUpdatedAtKey)
+        // Clear any stale pending flag from older builds.
+        defaults.set(false, forKey: AppConstants.pendingFocusBreakRequestKey)
+
+        clearShields()
+        return true
+    }
+
+    private func clearShields() {
+        settingsStore.shield.applications = nil
+        settingsStore.shield.applicationCategories = nil
+        settingsStore.shield.webDomains = nil
+        settingsStore.webContent.blockedByFilter = nil
+        settingsStore.clearAllSettings()
     }
 
     private func incrementBlockAttempt() {

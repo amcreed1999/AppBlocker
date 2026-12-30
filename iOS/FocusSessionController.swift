@@ -48,9 +48,11 @@ final class FocusSessionController {
             throw FocusSessionError.sessionAlreadyActive
         }
         let session = try engine.start(config: config, now: now)
+        // Schedule before mutating App Group state so a short (<15m) failure
+        // cannot leave a stranded active session.
+        try FocusSessionActivityRegistration.registerSession(session, center: activityCenter)
         store.replaceActive(session)
         activeSession = session
-        try registerSessionMonitoring(session)
         applySessionShields(
             session: session,
             selection: selection,
@@ -64,10 +66,18 @@ final class FocusSessionController {
         typedWebsites: [String],
         now: Date = .now
     ) throws {
-        guard var session = refresh(now: now) else { throw FocusSessionError.noActiveSession }
-        session = try engine.apply(.startBreak, to: session, now: now)
-        persist(session, selection: selection, typedWebsites: typedWebsites)
-        try registerBreakMonitoring(session)
+        guard let current = refresh(now: now) else { throw FocusSessionError.noActiveSession }
+        let next = try engine.apply(.startBreak, to: current, now: now)
+        guard let breakEnd = next.breakEndsAt else {
+            throw FocusSessionError.deviceActivityScheduleFailed
+        }
+        // Register the padded break interval before consuming a break slot.
+        try FocusSessionActivityRegistration.registerBreak(
+            endingAt: breakEnd,
+            now: now,
+            center: activityCenter
+        )
+        persist(next, selection: selection, typedWebsites: typedWebsites)
         FocusHaptics.breakStarted()
     }
 
@@ -148,7 +158,7 @@ final class FocusSessionController {
     ) {
         store.archiveFinished(session, now: now)
         activeSession = nil
-        stopSessionMonitoring()
+        FocusSessionActivityRegistration.stopFocusActivities(center: activityCenter)
         // Leave schedule-based shields to AppModel.applyEnforcement.
         FocusHaptics.sessionEnded()
         _ = (selection, typedWebsites)
@@ -161,11 +171,7 @@ final class FocusSessionController {
     ) {
         guard session.shieldsShouldApply else {
             // Break: lift shields for the session; schedule may re-apply via AppModel.
-            settingsStore.shield.applications = nil
-            settingsStore.shield.applicationCategories = nil
-            settingsStore.shield.webDomains = nil
-            settingsStore.webContent.blockedByFilter = nil
-            settingsStore.clearAllSettings()
+            clearShields()
             return
         }
 
@@ -185,70 +191,37 @@ final class FocusSessionController {
         settingsStore.webContent.blockedByFilter = managedDomains.isEmpty ? nil : .specific(managedDomains)
     }
 
-    private func registerSessionMonitoring(_ session: FocusSessionSnapshot) throws {
-        stopSessionMonitoring()
-        let calendar = Calendar.current
-        let start = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: session.startedAt
-        )
-        let end = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: session.plannedEndAt
-        )
-        let schedule = DeviceActivitySchedule(
-            intervalStart: start,
-            intervalEnd: end,
-            repeats: false
-        )
-        try activityCenter.startMonitoring(
-            DeviceActivityName(AppConstants.focusSessionActivityName),
-            during: schedule
-        )
+    private func clearShields() {
+        settingsStore.shield.applications = nil
+        settingsStore.shield.applicationCategories = nil
+        settingsStore.shield.webDomains = nil
+        settingsStore.webContent.blockedByFilter = nil
+        settingsStore.clearAllSettings()
     }
 
-    private func registerBreakMonitoring(_ session: FocusSessionSnapshot) throws {
-        guard let breakEnd = session.breakEndsAt else { return }
-        let calendar = Calendar.current
-        let start = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: Date()
-        )
-        let end = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: breakEnd
-        )
-        let schedule = DeviceActivitySchedule(
-            intervalStart: start,
-            intervalEnd: end,
-            repeats: false
-        )
-        // Stop previous break activity if any, then start a new one.
-        let breakName = DeviceActivityName(AppConstants.focusBreakActivityName)
-        activityCenter.stopMonitoring([breakName])
-        try activityCenter.startMonitoring(breakName, during: schedule)
-    }
-
-    private func stopSessionMonitoring() {
-        let names = [
-            DeviceActivityName(AppConstants.focusSessionActivityName),
-            DeviceActivityName(AppConstants.focusBreakActivityName),
-        ]
-        activityCenter.stopMonitoring(names)
-    }
-
+    /// Legacy / fallback path if a pending break flag is still set (e.g. older builds).
     private func consumePendingBreakRequest(now: Date) {
         guard let defaults = UserDefaults(suiteName: AppConstants.appGroupID),
               defaults.bool(forKey: AppConstants.pendingFocusBreakRequestKey)
         else { return }
         defaults.set(false, forKey: AppConstants.pendingFocusBreakRequestKey)
-        guard var session = store.loadActive(), session.isActive else { return }
-        if let updated = try? engine.apply(.startBreak, to: session, now: now) {
+        guard let session = store.loadActive(), session.isActive else { return }
+        guard let updated = try? engine.apply(.startBreak, to: session, now: now),
+              let breakEnd = updated.breakEndsAt
+        else { return }
+        do {
+            try FocusSessionActivityRegistration.registerBreak(
+                endingAt: breakEnd,
+                now: now,
+                center: activityCenter
+            )
             store.replaceActive(updated)
             activeSession = updated
-            try? registerBreakMonitoring(updated)
-            // Shields cleared on next syncShields / apply.
+            clearShields()
             FocusHaptics.breakStarted()
+        } catch {
+            // Scheduling failed — leave the prior focusing session intact.
+            _ = error
         }
     }
 }

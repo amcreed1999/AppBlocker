@@ -31,6 +31,7 @@ let package = Package(
                 "DeviceActivityMonitorExtension",
                 "ShieldConfigurationExtension",
                 "ShieldActionExtension",
+                "SharedDeviceActivity",
                 "Tests",
                 ".github",
                 ".gitignore",
