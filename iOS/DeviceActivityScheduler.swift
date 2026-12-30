@@ -4,7 +4,11 @@ import AppBlockerCore
 
 /// Registers one repeating DeviceActivity schedule per enabled window so the
 /// monitor extension can apply/clear ManagedSettings while the app is closed.
-final class DeviceActivityScheduler: Sendable {
+///
+/// `@MainActor` because `DeviceActivityCenter` is not Sendable and is used from
+/// the main-actor `AppModel`.
+@MainActor
+final class DeviceActivityScheduler {
     static let shared = DeviceActivityScheduler()
 
     func reschedule(windows: [ScheduleWindow], center: DeviceActivityCenter) throws {

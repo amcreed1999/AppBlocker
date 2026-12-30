@@ -45,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func attach(model: MacAppModel) {
+        // Idempotent: Settings / menu bar may call attach more than once.
+        if self.model === model, monitor != nil {
+            return
+        }
+        monitor?.stop()
         self.model = model
         let monitor = ForegroundMonitor(model: model)
         self.monitor = monitor

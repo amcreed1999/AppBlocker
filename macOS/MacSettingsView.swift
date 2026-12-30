@@ -66,7 +66,7 @@ struct MacSettingsView: View {
         if appSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Show selected apps first, then a short browse list.
             let selected = base.filter { selectedIDs.contains($0.bundleID) }
-            let rest = base.filter { !selectedIDs.contains($0.bundleID) }.prefix(40)
+            let rest = Array(base.filter { !selectedIDs.contains($0.bundleID) }.prefix(40))
             return selected + rest
         }
         return base.filter {

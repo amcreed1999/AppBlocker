@@ -2,97 +2,102 @@ import AppKit
 import Foundation
 
 /// Watches frontmost-app changes without Accessibility.
-/// Uses NSWorkspace notifications plus wake / clock / space change hooks.
+/// Uses NSWorkspace / NotificationCenter target-action observers so Swift 6
+/// never has to send a MainActor-isolated `self` into a `@Sendable` closure.
 @MainActor
-final class ForegroundMonitor {
+final class ForegroundMonitor: NSObject {
     private let model: MacAppModel
-    private var observers: [NSObjectProtocol] = []
+    private var isRunning = false
 
     init(model: MacAppModel) {
         self.model = model
+        super.init()
     }
 
     func start() {
         stop()
-        let workspace = NSWorkspace.shared
-        let center = workspace.notificationCenter
-
-        let activate = center.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            // Snapshot string values before any further async work (Swift 6).
-            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let bundleID: String? = app?.bundleIdentifier
-            let name: String? = app?.localizedName
-            Task { @MainActor [bundleID, name] in
-                self?.model.handleForegroundApp(bundleID: bundleID, localizedName: name)
-            }
-        }
-
-        let wake = center.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.model.viewModel.refreshStatus()
-                self?.model.recheckForeground()
-            }
-        }
-
-        let sleep = center.addObserver(
-            forName: NSWorkspace.screensDidSleepNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            // No-op: we re-evaluate on wake.
-        }
-
-        let clock = NotificationCenter.default.addObserver(
-            forName: NSNotification.Name.NSSystemClockDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.model.viewModel.refreshStatus()
-                self?.model.recheckForeground()
-            }
-        }
-
-        let tz = NotificationCenter.default.addObserver(
-            forName: NSNotification.Name.NSSystemTimeZoneDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.model.viewModel.refreshStatus()
-                self?.model.recheckForeground()
-            }
-        }
-
-        let activeSpace = center.addObserver(
-            forName: NSWorkspace.activeSpaceDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.model.recheckForeground()
-            }
-        }
-
-        observers = [activate, wake, sleep, clock, tz, activeSpace]
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(applicationDidActivate(_:)),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(workspaceDidWake(_:)),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(activeSpaceDidChange(_:)),
+            name: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(systemClockDidChange(_:)),
+            name: NSNotification.Name.NSSystemClockDidChange,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(systemTimeZoneDidChange(_:)),
+            name: NSNotification.Name.NSSystemTimeZoneDidChange,
+            object: nil
+        )
+        isRunning = true
         model.recheckForeground()
     }
 
     func stop() {
-        let workspaceCenter = NSWorkspace.shared.notificationCenter
-        let defaultCenter = NotificationCenter.default
-        for observer in observers {
-            workspaceCenter.removeObserver(observer)
-            defaultCenter.removeObserver(observer)
+        guard isRunning else { return }
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+        isRunning = false
+    }
+
+    // MARK: - ObjC entry points (nonisolated) → snapshot → MainActor
+
+    @objc nonisolated private func applicationDidActivate(_ notification: Notification) {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        // Snapshot only Sendable strings before hopping actors.
+        let bundleID: String? = app?.bundleIdentifier
+        let name: String? = app?.localizedName
+        Task { @MainActor [weak self, bundleID, name] in
+            self?.model.handleForegroundApp(bundleID: bundleID, localizedName: name)
         }
-        observers.removeAll()
+    }
+
+    @objc nonisolated private func workspaceDidWake(_ notification: Notification) {
+        _ = notification
+        Task { @MainActor [weak self] in
+            self?.model.viewModel.refreshStatus()
+            self?.model.recheckForeground()
+        }
+    }
+
+    @objc nonisolated private func activeSpaceDidChange(_ notification: Notification) {
+        _ = notification
+        Task { @MainActor [weak self] in
+            self?.model.recheckForeground()
+        }
+    }
+
+    @objc nonisolated private func systemClockDidChange(_ notification: Notification) {
+        _ = notification
+        Task { @MainActor [weak self] in
+            self?.model.viewModel.refreshStatus()
+            self?.model.recheckForeground()
+        }
+    }
+
+    @objc nonisolated private func systemTimeZoneDidChange(_ notification: Notification) {
+        _ = notification
+        Task { @MainActor [weak self] in
+            self?.model.viewModel.refreshStatus()
+            self?.model.recheckForeground()
+        }
     }
 }

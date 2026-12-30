@@ -27,21 +27,20 @@ public final class BlocklistViewModel {
 
     public func start() {
         refreshTask?.cancel()
-        refreshTask = Task { [weak self] in
+        refreshTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                let next: Date? = await MainActor.run {
-                    guard let self else { return nil }
-                    return self.engine.nextChange(schedules: self.blocklist.schedules)
-                }
+                guard let self else { return }
+                let next = self.engine.nextChange(schedules: self.blocklist.schedules)
                 let delay: Duration
                 if let next {
-                    let seconds = max(next.timeIntervalSinceNow, 1)
-                    delay = .seconds(min(seconds, 60))
+                    // Keep both sides Double — Int literals break min/max under Swift 6.
+                    let seconds = max(next.timeIntervalSinceNow, 1.0)
+                    delay = .seconds(min(seconds, 60.0))
                 } else {
-                    delay = .seconds(30)
+                    delay = .seconds(30.0)
                 }
                 try? await Task.sleep(for: delay)
-                await MainActor.run { self?.refreshStatus() }
+                self.refreshStatus()
             }
         }
         refreshStatus()

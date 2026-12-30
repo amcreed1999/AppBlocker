@@ -60,12 +60,19 @@ final class AppBlockerMonitor: DeviceActivityMonitor {
             clear()
             return
         }
-        store.shield.applications = selection.applicationTokens.isEmpty
-            ? nil
-            : selection.applicationTokens
-        store.shield.applicationCategories = selection.categoryTokens.isEmpty
-            ? nil
-            : .specific(selection.categoryTokens)
+        let applicationTokens = selection.applicationTokens
+        let categoryTokens = selection.categoryTokens
+        // Assign with if/else so Optional/policy types don't need fragile annotations.
+        if applicationTokens.isEmpty {
+            store.shield.applications = nil
+        } else {
+            store.shield.applications = applicationTokens
+        }
+        if categoryTokens.isEmpty {
+            store.shield.applicationCategories = nil
+        } else {
+            store.shield.applicationCategories = .specific(categoryTokens)
+        }
     }
 
     private func clear() {

@@ -22,8 +22,12 @@ final class MacAppModel {
     private let noticeController = BlockNoticeController()
 
     init() {
-        let store = (try? FileBlocklistStore.defaultStore(appSupportSubdirectory: "AppBlockerMac"))
-            ?? InMemoryBlocklistStore()
+        let store: any BlocklistStoring
+        if let disk = try? FileBlocklistStore.defaultStore(appSupportSubdirectory: "AppBlockerMac") {
+            store = disk
+        } else {
+            store = InMemoryBlocklistStore()
+        }
         self.viewModel = BlocklistViewModel(store: store)
         refreshInstalledApps()
     }

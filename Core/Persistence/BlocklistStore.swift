@@ -6,8 +6,10 @@ public protocol BlocklistStoring: Sendable {
     func save(_ blocklist: Blocklist) throws
 }
 
-public struct FileBlocklistStore: BlocklistStoring {
+public struct FileBlocklistStore: BlocklistStoring, @unchecked Sendable {
     public let fileURL: URL
+    // Encoder/decoder are not Sendable; this store is used as an existential
+    // `any BlocklistStoring` and only touched from the main-actor view model.
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 

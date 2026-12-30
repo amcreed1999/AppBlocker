@@ -22,8 +22,10 @@ final class AppModel {
         let fileStore: any BlocklistStoring
         if let shared = AppGroupBlocklistStore.make() {
             fileStore = shared
+        } else if let disk = try? FileBlocklistStore.defaultStore() {
+            fileStore = disk
         } else {
-            fileStore = (try? FileBlocklistStore.defaultStore()) ?? InMemoryBlocklistStore()
+            fileStore = InMemoryBlocklistStore()
         }
         self.viewModel = BlocklistViewModel(store: fileStore)
         if let restored = FamilyControlsBridge.loadSelection() {
@@ -56,18 +58,21 @@ final class AppModel {
     }
 
     func restoreProtection() {
-        Task { await refreshAuthorization() }
+        Task { @MainActor [weak self] in
+            await self?.refreshAuthorization()
+            self?.applyEnforcement()
+        }
     }
 
     func commitSelection() {
         FamilyControlsBridge.saveSelection(selection)
         let names = selection.applicationTokens.map { _ in "Selected app" }
         // Persist opaque token count so the core blocklist knows apps exist.
-        let tokens = selection.applicationTokens.map { token in
+        let tokens = selection.applicationTokens.map { token -> Data in
             // FamilyActivitySelection is the source of truth in the app group;
             // core only needs a non-empty marker list for empty-state copy.
             var hasher = Hasher()
-            hasher.combine(token.hashValue)
+            hasher.combine(token)
             var value = hasher.finalize()
             return withUnsafeBytes(of: &value) { Data($0) }
         }
@@ -102,12 +107,21 @@ final class AppModel {
     /// so enforcement continues while the main app is closed.
     func applyEnforcement() {
         let blockedNow = viewModel.isBlockedNow()
-        let hasSelection = !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty
+        let applicationTokens = selection.applicationTokens
+        let categoryTokens = selection.categoryTokens
+        let hasSelection = !applicationTokens.isEmpty || !categoryTokens.isEmpty
         if blockedNow, viewModel.authorizationOK, hasSelection {
-            store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-            store.shield.applicationCategories = selection.categoryTokens.isEmpty
-                ? nil
-                : .specific(selection.categoryTokens)
+            // Assign with if/else (not `??` / ternaries of mixed concrete types).
+            if applicationTokens.isEmpty {
+                store.shield.applications = nil
+            } else {
+                store.shield.applications = applicationTokens
+            }
+            if categoryTokens.isEmpty {
+                store.shield.applicationCategories = nil
+            } else {
+                store.shield.applicationCategories = .specific(categoryTokens)
+            }
         } else {
             clearShields()
         }
@@ -150,7 +164,7 @@ enum FamilyControlsBridge {
     }
 }
 
-struct AppGroupBlocklistStore: BlocklistStoring {
+struct AppGroupBlocklistStore: BlocklistStoring, @unchecked Sendable {
     let defaults: UserDefaults
     let key: String
 
