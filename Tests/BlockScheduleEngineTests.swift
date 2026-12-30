@@ -186,6 +186,14 @@ struct BlockScheduleEngineTests {
             blocked.headerText(now: date(2026, 3, 2, 11, 0), calendar: calendar, emptyTargets: true)
                 == "Choose apps or websites to block"
         )
+
+        #expect(
+            BlockStatus.noSchedules.headerText(
+                now: date(2026, 3, 2, 11, 0),
+                calendar: calendar,
+                emptyTargets: false
+            ) == "Add a schedule to start blocking"
+        )
     }
 
     @Test("Wake after overnight end leaves access open")

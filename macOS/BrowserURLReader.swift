@@ -1,8 +1,8 @@
 import Foundation
 import AppKit
 
-/// Reads the frontmost tab URL from supported browsers via Apple Events.
-/// Runs AppleScript off the main actor; callers hop back with a String snapshot.
+/// Reads / navigates the frontmost tab of supported browsers via Apple Events.
+/// Runs AppleScript off the main actor; callers hop back with String snapshots.
 actor BrowserURLReader {
     enum Browser: String, CaseIterable, Sendable {
         case safari
@@ -77,7 +77,34 @@ actor BrowserURLReader {
             return .failure(.permissionDenied)
         }
 
-        let source = appleScriptSource(for: browser)
+        let source = readScriptSource(for: browser)
+        return runScript(source, browser: browser)
+    }
+
+    /// Replace only the front window's active tab URL. Does not open windows,
+    /// close tabs, or activate AppBlocker.
+    func navigateActiveTab(bundleID: String, to urlString: String) -> Result<Void, ReadError> {
+        guard let browser = Browser.from(bundleID: bundleID) else {
+            return .failure(.unsupportedBrowser)
+        }
+        if deniedBrowsers.contains(browser) {
+            return .failure(.permissionDenied)
+        }
+
+        let escaped = appleScriptEscape(urlString)
+        let source = navigateScriptSource(for: browser, escapedURL: escaped)
+        let result = runScript(source, browser: browser)
+        switch result {
+        case .success:
+            return .success(())
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    // MARK: - Script execution
+
+    private func runScript(_ source: String, browser: Browser) -> Result<String, ReadError> {
         var errorInfo: NSDictionary?
         // NSAppleScript is not Sendable; keep it local to this actor call.
         let script = NSAppleScript(source: source)
@@ -102,13 +129,10 @@ actor BrowserURLReader {
         }
 
         let urlString = output?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !urlString.isEmpty else {
-            return .failure(.noResult)
-        }
         return .success(urlString)
     }
 
-    private func appleScriptSource(for browser: Browser) -> String {
+    private func readScriptSource(for browser: Browser) -> String {
         switch browser {
         case .safari:
             return """
@@ -118,7 +142,6 @@ actor BrowserURLReader {
             end tell
             """
         case .chrome, .edge, .brave, .arc:
-            // Chromium-family browsers share the same scripting dictionary shape.
             return """
             tell application "\(browser.appleScriptName)"
               if (count of windows) is 0 then return ""
@@ -126,6 +149,33 @@ actor BrowserURLReader {
             end tell
             """
         }
+    }
+
+    private func navigateScriptSource(for browser: Browser, escapedURL: String) -> String {
+        switch browser {
+        case .safari:
+            return """
+            tell application "Safari"
+              if (count of windows) is 0 then return ""
+              set URL of current tab of front window to "\(escapedURL)"
+              return URL of current tab of front window
+            end tell
+            """
+        case .chrome, .edge, .brave, .arc:
+            return """
+            tell application "\(browser.appleScriptName)"
+              if (count of windows) is 0 then return ""
+              set URL of active tab of front window to "\(escapedURL)"
+              return URL of active tab of front window
+            end tell
+            """
+        }
+    }
+
+    private func appleScriptEscape(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
     }
 }
 

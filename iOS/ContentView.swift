@@ -91,8 +91,14 @@ struct ContentView: View {
                     && model.selection.categoryTokens.isEmpty
                 {
                     DSEmptyState(
-                        title: "Choose apps to block",
-                        message: "Schedules stay saved. Pick apps with the system Screen Time picker. Websites can be added below.",
+                        title: model.viewModel.blocklist.hasSelectedWebsites
+                            || !model.selection.webDomainTokens.isEmpty
+                            ? "No apps selected"
+                            : "Choose apps or websites to block",
+                        message: model.viewModel.blocklist.hasSelectedWebsites
+                            || !model.selection.webDomainTokens.isEmpty
+                            ? "Websites are listed below. Blocking only runs during a schedule."
+                            : "Pick apps with the system Screen Time picker, or add websites below. Blocking only runs during a schedule.",
                         systemImage: "app.badge"
                     )
                 } else {

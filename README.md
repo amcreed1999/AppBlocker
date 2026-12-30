@@ -11,7 +11,7 @@ Released under the [MIT License](LICENSE).
 - Start is inclusive, end is exclusive. Overnight windows (for example Friday 22:00–07:00) continue into the next day.
 - Overlapping or back-to-back windows merge so there is never a gap.
 - Changes apply immediately. There is no temporary unlock button.
-- Status header examples: **Blocked until 12:00**, **Next block Monday at 10:00**, or **Choose apps or websites to block** when the list is empty (schedules stay saved).
+- Status header examples: **Blocked until 12:00**, **Next block Monday at 10:00**, **Choose apps or websites to block** when nothing is selected, or **Add a schedule to start blocking** when targets exist but no schedule is enabled.
 
 ### iPhone
 
@@ -29,7 +29,7 @@ If authorization is missing, the UI shows **Protection off** with a way to resto
 Menu bar app with a settings window. Closing settings leaves the blocker running.
 
 - **Apps:** when a listed app comes to the foreground during a window, AppBlocker redirects focus to a block notice and hides the app **without** quitting it or discarding unsaved work.
-- **Websites:** typed domains (normalised: lowercase, strip scheme/`www.`/paths; match host and subdomains). During a window, when Safari, Google Chrome, Arc, Microsoft Edge, or Brave is frontmost, AppBlocker reads the active tab URL via Apple Events on a short timer and on activation. Matching sites trigger the same block notice. Tabs are never closed and browsers are never quit.
+- **Websites:** typed domains (normalised: lowercase, strip scheme/`www.`/paths; match host and subdomains). During a window, when Safari, Google Chrome, Arc, Microsoft Edge, or Brave is frontmost, AppBlocker reads the **front window’s active tab** URL via Apple Events (on activation + a short poll). If that tab matches a blocked domain, AppBlocker **leaves the browser frontmost** and replaces **only that tab’s URL** with a local block page (`data:text/html`) that says the site is blocked and when access returns. Other tabs and windows stay usable. Tabs are never closed and browsers are never quit. Focus-stealing is **app-only** — a blocked website never redirects focus away from the browser. The rewrite is debounced per source URL and skips the block page itself so it cannot loop.
 - Quitting shows a warning that protection will end.
 
 Frontmost-app checks use `NSWorkspace` notifications (Dock, Command-Tab, Mission Control / Spaces, wake, clock, and time-zone changes). **Accessibility is not required.** Website checks need **Automation** permission per browser the first time macOS prompts (System Settings → Privacy & Security → Automation). Denied browsers are listed in Settings with a way to open System Settings and retry.
@@ -75,7 +75,7 @@ Open the generated workspace in Xcode 26.
 3. Open **Settings…** from the menu bar shield icon.
 4. Select apps and/or add website domains, add schedules, then switch to a blocked app or open a blocked site in a supported browser during an active window.
 5. When macOS asks to allow controlling Safari/Chrome/etc., choose **OK**. If you deny it, Settings shows which browsers can’t be checked and links to Automation privacy.
-6. Confirm the block notice appears; windows and tabs remain available after the window ends.
+6. For a blocked **app**, confirm the block notice appears and the app is hidden (not quit). For a blocked **website**, confirm the active tab navigates to the in-tab block page while Chrome/Safari stays frontmost and other tabs remain usable. After the window ends, sites and apps are available again.
 
 The Mac target intentionally leaves App Sandbox off so frontmost-app observation, `NSRunningApplication.hide()`, and Apple Events work without Accessibility. `NSAppleEventsUsageDescription` is set in Info.plist. If you later enable App Sandbox, also add `com.apple.security.automation.apple-events`. Sign locally; never commit certificates or provisioning profiles.
 

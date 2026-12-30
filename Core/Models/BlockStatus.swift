@@ -23,7 +23,8 @@ public enum BlockStatus: Equatable, Sendable {
         case .nextBlock(let at):
             return "Next block \(Self.formatNextBlock(at, now: now, calendar: calendar))"
         case .noSchedules:
-            return "No schedules"
+            // Targets exist but nothing will enforce until a window is added/enabled.
+            return "Add a schedule to start blocking"
         }
     }
 

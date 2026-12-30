@@ -115,9 +115,12 @@ struct MacSettingsView: View {
             DSInput("Search applications", text: $appSearch)
 
             if model.viewModel.blocklist.appTokens.isEmpty {
+                let hasWebsites = model.viewModel.blocklist.hasSelectedWebsites
                 DSEmptyState(
-                    title: "Choose apps to block",
-                    message: "Schedules stay saved. Select apps installed on this Mac. Websites can be added below.",
+                    title: hasWebsites ? "No apps selected" : "Choose apps or websites to block",
+                    message: hasWebsites
+                        ? "Websites are listed below. Blocking only runs during a schedule."
+                        : "Select apps installed on this Mac, or add websites below. Blocking only runs during a schedule.",
                     systemImage: "app.badge"
                 )
             }

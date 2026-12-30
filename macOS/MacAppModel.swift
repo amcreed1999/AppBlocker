@@ -26,6 +26,9 @@ final class MacAppModel {
     private let noticeController = BlockNoticeController()
     private let browserReader = BrowserURLReader()
     private var browserPollTask: Task<Void, Never>?
+    /// Debounce: last blocked source URL we already rewrote per browser bundle ID.
+    private var lastRewrittenSourceURLByBrowser: [String: String] = [:]
+    private var websiteCheckInFlight = false
 
     init() {
         let store: any BlocklistStoring
@@ -151,6 +154,7 @@ final class MacAppModel {
             guard let self else { return }
             await self.browserReader.clearAllDenied()
             self.deniedBrowserNames = []
+            self.lastRewrittenSourceURLByBrowser.removeAll()
             self.recheckForeground()
         }
     }
@@ -172,14 +176,23 @@ final class MacAppModel {
             return
         }
 
-        // App blocklist hit — hide and show notice without quitting.
-        if viewModel.blocklist.appTokens.contains(Data(bundleID.utf8)) {
-            presentBlock(for: localizedName ?? bundleID, bundleID: bundleID)
+        // Blocked apps: redirect focus to the notice (website browsers are handled below).
+        let isBlockedApp = viewModel.blocklist.appTokens.contains(Data(bundleID.utf8))
+        let isBrowser = BrowserURLReader.Browser.from(bundleID: bundleID) != nil
+
+        if isBlockedApp, !isBrowser {
+            presentAppBlock(for: localizedName ?? bundleID, bundleID: bundleID)
             return
         }
 
-        // Website check for supported browsers.
-        guard BrowserURLReader.Browser.from(bundleID: bundleID) != nil else {
+        // If a browser itself is on the app blocklist, still treat it as an app block.
+        if isBlockedApp, isBrowser {
+            presentAppBlock(for: localizedName ?? bundleID, bundleID: bundleID)
+            return
+        }
+
+        // Website check for supported browsers — never steal focus.
+        guard isBrowser else {
             dismissNotice()
             return
         }
@@ -188,24 +201,66 @@ final class MacAppModel {
             return
         }
 
+        checkAndRewriteWebsiteTab(bundleID: bundleID)
+    }
+
+    private func checkAndRewriteWebsiteTab(bundleID: String) {
+        guard !websiteCheckInFlight else { return }
+        websiteCheckInFlight = true
+
         let websites = viewModel.blocklist.websites
-        let browserName = localizedName ?? bundleID
+        let untilText = untilTextNow()
+
         Task { @MainActor [weak self] in
             guard let self else { return }
-            // Apple Events run inside the actor (off the main actor's cooperative pool).
+            defer { self.websiteCheckInFlight = false }
+
             let result = await self.browserReader.activeTabURL(bundleID: bundleID)
             let denied = await self.browserReader.deniedBrowserNames()
             self.deniedBrowserNames = denied
 
             switch result {
             case .success(let urlString):
-                // Snapshot URL string before any further work.
                 let urlSnapshot = urlString
-                if BlockedDomain.matches(urlString: urlSnapshot, blockedDomains: websites) {
-                    self.presentBlock(for: browserName, bundleID: bundleID, websiteURL: urlSnapshot)
-                } else {
+
+                // Already on our interstitial — leave the browser alone and clear
+                // debounce so a later revisit of the blocked site can rewrite again.
+                if BlockPage.isBlockPage(urlString: urlSnapshot) {
+                    self.lastRewrittenSourceURLByBrowser.removeValue(forKey: bundleID)
+                    self.dismissNotice()
+                    return
+                }
+
+                guard BlockedDomain.matches(urlString: urlSnapshot, blockedDomains: websites) else {
+                    // Navigated to a non-blocked site — clear debounce for this browser.
+                    self.lastRewrittenSourceURLByBrowser.removeValue(forKey: bundleID)
+                    self.dismissNotice()
+                    return
+                }
+
+                // Debounce: don't thrash if we just rewrote this same source URL.
+                if self.lastRewrittenSourceURLByBrowser[bundleID] == urlSnapshot {
+                    return
+                }
+
+                let host = BlockedDomain.host(fromURLString: urlSnapshot) ?? urlSnapshot
+                let blockURL = BlockPage.dataURL(blockedHost: host, untilText: untilText)
+                let nav = await self.browserReader.navigateActiveTab(bundleID: bundleID, to: blockURL)
+                let deniedAfter = await self.browserReader.deniedBrowserNames()
+                self.deniedBrowserNames = deniedAfter
+
+                switch nav {
+                case .success:
+                    self.lastRewrittenSourceURLByBrowser[bundleID] = urlSnapshot
+                    // Keep the browser frontmost — do not hide or show the focus-stealing notice.
+                    self.dismissNotice()
+                case .failure(.permissionDenied):
+                    // Never fall back to locking the browser.
+                    self.dismissNotice()
+                case .failure:
                     self.dismissNotice()
                 }
+
             case .failure(.permissionDenied):
                 self.dismissNotice()
             case .failure:
@@ -228,26 +283,24 @@ final class MacAppModel {
                 guard let frontID,
                       BrowserURLReader.Browser.from(bundleID: frontID) != nil
                 else { continue }
-                self.recheckForeground()
+                // Skip if this browser is also on the app blocklist (app path handles it).
+                if self.viewModel.blocklist.appTokens.contains(Data(frontID.utf8)) {
+                    continue
+                }
+                self.checkAndRewriteWebsiteTab(bundleID: frontID)
             }
         }
     }
 
-    private func presentBlock(for name: String, bundleID: String, websiteURL: String? = nil) {
+    private func presentAppBlock(for name: String, bundleID: String) {
         blockedAppName = name
         showBlockNotice = true
         let untilText = untilTextNow()
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
-            // hide() keeps windows/tabs and unsaved documents; it does not force-quit.
+            // hide() keeps windows and unsaved documents; it does not force-quit.
             _ = running.hide()
         }
-        let detail: String
-        if let websiteURL, let host = BlockedDomain.host(fromURLString: websiteURL) {
-            detail = host
-        } else {
-            detail = name
-        }
-        noticeController.show(appName: detail, untilText: untilText)
+        noticeController.show(appName: name, untilText: untilText)
     }
 
     private func dismissNotice() {
