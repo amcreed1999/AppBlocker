@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="AppBlocker icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#12161a"/>
+      <stop offset="100%" stop-color="#07080a"/>
+    </linearGradient>
+    <radialGradient id="wash" cx="50%" cy="42%" r="45%">
+      <stop offset="0%" stop-color="#73dbc0" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#73dbc0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#wash)"/>
+  <circle cx="512" cy="500" r="268" fill="none" stroke="#73dbc0" stroke-width="28" opacity="0.95"/>
+  <circle cx="512" cy="500" r="140" fill="#73dbc0" opacity="0.22"/>
+  <path d="M512 390 L602 430 L602 545 L512 640 L422 545 L422 430 Z" fill="#73dbc0" opacity="0.95"/>
+  <path d="M512 430 L572 458 L572 530 L512 590 L452 530 L452 458 Z" fill="#0c0e10"/>
+</svg>
